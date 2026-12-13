@@ -1,0 +1,119 @@
+name: Public Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify and publish public source release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run M7 public synthetic test suite
+        shell: pwsh
+        run: python -B -X utf8 tools/relifted/test_m7_public.py
+
+      - name: Compile and run standalone display unit tests
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'relifted-test-display.exe'
+          if (Get-Command clang++ -ErrorAction SilentlyContinue) {
+            clang++ -std=c++20 tools/relifted/test_display.cpp -o $exe
+          } elseif (Get-Command g++ -ErrorAction SilentlyContinue) {
+            g++ -std=c++20 tools/relifted/test_display.cpp -o $exe
+          } else {
+            throw 'No C++20 compiler (clang++ or g++) found on runner.'
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run M7 install/upgrade/uninstall lifecycle test
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/test_m7_install_lifecycle.ps1
+
+      - name: Build verified public source package
+        id: pkg
+        shell: pwsh
+        run: |
+          $tag = if ("${{ inputs.tag }}") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $version = $tag.TrimStart('v')
+          $outDir = Join-Path $env:RUNNER_TEMP 'public-release'
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/build_public_package.ps1 -OutputDir $outDir -Version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $zip = Get-ChildItem -Path $outDir -Filter "MostWanted-ReLifted-Source-$version-*.zip" | Select-Object -First 1
+          $sha = Get-ChildItem -Path $outDir -Filter "MostWanted-ReLifted-Source-$version-*.zip.sha256" | Select-Object -First 1
+          if (-not $zip -or -not $sha) { throw 'Release artifacts were not produced.' }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip=$($zip.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha=$($sha.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha_line=$((Get-Content -LiteralPath $sha.FullName -Raw).Trim())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ steps.pkg.outputs.tag }}
+          REL_ZIP: ${{ steps.pkg.outputs.zip }}
+          REL_SHA: ${{ steps.pkg.outputs.sha }}
+          REL_SHA_LINE: ${{ steps.pkg.outputs.sha_line }}
+        shell: pwsh
+        run: |
+          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          $notes = @'
+          # Most Wanted ReLifted __REL_TAG__
+
+          Offline Windows 10/11 x64 + Vulkan native recompilation project for **Need for Speed: Most Wanted (Xbox 360, 2005)**.
+
+          > **Source & Tools Release Only:** This release contains zero copyrighted game assets, disc images, shader packs, or compiled game binaries. You must supply your own compatible Xbox 360 copy (PAL Europe verified) and build locally using the instructions in `docs/building.md`.
+
+          ## Highlights in __REL_TAG__
+          - **Custom ReLifted launcher (English-first, 6 languages):** unified Display mode (`Fullscreen`, `Borderless`, `Windowed`) with live switching, `Alt+Enter` toggle, monitor & Vulkan GPU selectors, audio device & master volume, dual keyboard bindings, gamepad stick/trigger deadzones & sensitivity, custom post-processing sliders, opt-in `mods/` support, atomic save manager (FNV-1a backups + safe mode), and built-in copy diagnostics.
+          - **PC-first defaults & presets:** native Auto resolution, Auto ultrawide aspect ratio, 60 FPS cap, triple-buffered V-Sync (`MAILBOX`), and 2x MSAA.
+          - **Renderer & performance:** Vulkan 4K (`3840x2160`) internal scaling without exceeding Xbox 360 guest memory, live ultrawide (21:9 / 32:9) & FOV while keeping menus/HUD proportional, batched texture staging (city-entry texture upload reduced from ~350 ms to ~15 ms), plus `F3` telemetry and `F4` live settings overlays.
+          - **Stability fixes:** resolved `Alt+F4` close deadlock, prevented launcher "Not Responding" stalls, and added full public CI and packaging checks.
+
+          ## Testing on another Windows PC
+          1. Download and extract the source archive below (or clone at tag `__REL_TAG__`).
+          2. Install the prerequisites listed in `docs/building.md` (Windows 10/11 x64, Vulkan 1.1+ GPU, LLVM/Clang 20, Visual Studio C++ Build Tools, CMake, Ninja, Python 3.10+).
+          3. Point `config.local.json` to your own PAL Europe ISO or extracted folder and run `tools/relifted/build_eu.ps1`.
+          4. Launch **Most Wanted ReLifted.exe** from your private `build/run-pc-eu/` directory.
+
+          ## Verification checksum
+          ```
+          __REL_SHA_LINE__
+          ```
+          '@
+          $notes = $notes.Replace('__REL_TAG__', $env:REL_TAG).Replace('__REL_SHA_LINE__', $env:REL_SHA_LINE)
+          $notes | Set-Content -LiteralPath $notesPath -Encoding utf8
+
+          gh release view "$env:REL_TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit "$env:REL_TAG" --title "Most Wanted ReLifted $env:REL_TAG" --notes-file "$notesPath"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release upload "$env:REL_TAG" "$env:REL_ZIP" "$env:REL_SHA" --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create "$env:REL_TAG" "$env:REL_ZIP" "$env:REL_SHA" --title "Most Wanted ReLifted $env:REL_TAG" --notes-file "$notesPath"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

@@ -1,0 +1,54 @@
+name: Public CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-checks:
+    name: Disc-free public verification (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run M7 public synthetic test suite
+        shell: pwsh
+        run: python -B -X utf8 tools/relifted/test_m7_public.py
+
+      - name: Compile and run standalone display unit tests
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'relifted-test-display.exe'
+          if (Get-Command clang++ -ErrorAction SilentlyContinue) {
+            clang++ -std=c++20 tools/relifted/test_display.cpp -o $exe
+          } elseif (Get-Command g++ -ErrorAction SilentlyContinue) {
+            g++ -std=c++20 tools/relifted/test_display.cpp -o $exe
+          } else {
+            throw 'No C++20 compiler (clang++ or g++) found on runner.'
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run M7 install/upgrade/uninstall lifecycle test
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/test_m7_install_lifecycle.ps1
+
+      - name: Verify clean public source packaging
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:RUNNER_TEMP 'public-release'
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/build_public_package.ps1 -OutputDir $outDir -Version "ci"

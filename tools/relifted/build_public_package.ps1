@@ -1,21 +1,31 @@
 param(
     [string]$RepoRoot = '',
-    [string]$OutputDir = 'D:\ReLifted\MostWanted-local\build\public-release',
-    [string]$Version = '0.7.0-m7'
+    [string]$OutputDir = '',
+    [string]$Version = '0.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not $RepoRoot) {
     $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 }
-$env:TEMP = 'D:\ReLifted\MostWanted-local\tmp'
-$env:TMP  = $env:TEMP
+if (-not $OutputDir) {
+    if (Test-Path -LiteralPath 'D:\ReLifted\MostWanted-local') {
+        $OutputDir = 'D:\ReLifted\MostWanted-local\build\public-release'
+    } else {
+        $OutputDir = Join-Path ([System.IO.Path]::GetTempPath()) 'relifted-public-release'
+    }
+}
+if (Test-Path -LiteralPath 'D:\ReLifted\MostWanted-local\tmp') {
+    $env:TEMP = 'D:\ReLifted\MostWanted-local\tmp'
+    $env:TMP  = $env:TEMP
+}
 
 # Explicit allowlist of tracked top-level files and directories eligible for public redistribution.
 # Game modules (nfsmw_*.dll), executables (.exe), shaders (.nfsp), ISO/XEX, generated/, assets/, saves/, logs/
 # are NEVER included and are also explicitly verified absent after unpacking.
 $allowlistRoots = @(
     '.gitattributes',
+    '.github',
     '.gitignore',
     '.githooks',
     'LICENSE',

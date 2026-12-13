@@ -1,10 +1,15 @@
 param(
-    [string]$SandboxRoot = 'D:\ReLifted\MostWanted-local\tmp\m7_install_lifecycle'
+    [string]$SandboxRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
-$env:TEMP = 'D:\ReLifted\MostWanted-local\tmp'
-$env:TMP  = $env:TEMP
+if (Test-Path -LiteralPath 'D:\ReLifted\MostWanted-local\tmp') {
+    $env:TEMP = 'D:\ReLifted\MostWanted-local\tmp'
+    $env:TMP  = $env:TEMP
+}
+if (-not $SandboxRoot) {
+    $SandboxRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'm7_install_lifecycle'
+}
 
 if (Test-Path -LiteralPath $SandboxRoot) { Remove-Item -LiteralPath $SandboxRoot -Recurse -Force }
 New-Item -ItemType Directory -Path $SandboxRoot -Force | Out-Null
