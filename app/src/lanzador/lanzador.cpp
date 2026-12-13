@@ -762,11 +762,15 @@ void Lanzador::Jugar() {
   const auto carpeta = CarpetaJuego();
   // Resolucion interna y limite de fps al modo de video, ahora que estan decididos.
   nfsmw::ajustes::AplicarAjustesGraficos();
-  if (callbacks_.pantalla_completa) callbacks_.pantalla_completa(pantalla_completa_);
   auto jugar = callbacks_.jugar;
+  auto pantalla_completa = callbacks_.pantalla_completa;
+  const bool ir_completa = pantalla_completa_;
   Close();
-  // Arrancar el juego en mitad del fotograma de ImGui no es seguro: despues.
-  callbacks_.diferir([jugar, carpeta] { jugar(carpeta); });
+  // Arrancar el juego y cambiar de modo de ventana en mitad del fotograma de ImGui no es seguro: despues.
+  callbacks_.diferir([jugar, pantalla_completa, ir_completa, carpeta] {
+    if (pantalla_completa) pantalla_completa(ir_completa);
+    jugar(carpeta);
+  });
 }
 
 // ---- Dibujo -----------------------------------------------------------------

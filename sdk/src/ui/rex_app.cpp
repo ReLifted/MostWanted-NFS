@@ -592,6 +592,9 @@ void ReXApp::OnGotFocus(ui::UISetupEvent& e) {
 
 void ReXApp::OnLostFocus(ui::UISetupEvent& e) {
   (void)e;
+  if (imgui_drawer_) {
+    imgui_drawer_->ClearInput();
+  }
   OnWindowFocusChanged(false);
 }
 

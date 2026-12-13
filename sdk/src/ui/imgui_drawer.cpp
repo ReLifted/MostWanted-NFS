@@ -491,6 +491,19 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
     RenderDrawLists(draw_data, ui_draw_context);
   }
 
+  // Delete dialogs that closed themselves during OnDraw only after
+  // RenderDrawLists() has bound and timestamped any ImmediateTexture objects
+  // they own, preventing a use-after-free and GPU device loss on the last
+  // frame of a closing dialog (such as the launcher).
+  dialog_loop_next_index_ = 0;
+  while (dialog_loop_next_index_ < dialogs_.size()) {
+    ImGuiDialog* dialog = dialogs_[dialog_loop_next_index_++];
+    if (dialog->has_close_pending()) {
+      dialog->FinishClose();
+    }
+  }
+  dialog_loop_next_index_ = SIZE_MAX;
+
   if (reset_mouse_position_after_next_frame_) {
     reset_mouse_position_after_next_frame_ = false;
     io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);

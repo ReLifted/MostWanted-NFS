@@ -42,10 +42,13 @@ ImGuiIO& ImGuiDialog::GetIO() {
 }
 
 void ImGuiDialog::Draw() {
-  // Draw UI.
+  // Draw UI. Actual destruction on Close() is deferred by ImGuiDrawer::Draw()
+  // until after ImGui::Render() and RenderDrawLists() so any textures owned by
+  // the dialog remain alive while draw commands referencing them are recorded.
   OnDraw(GetIO());
+}
 
-  // Check to see if the UI closed itself and needs to be deleted.
+void ImGuiDialog::FinishClose() {
   if (has_close_pending_) {
     OnClose();
     delete this;

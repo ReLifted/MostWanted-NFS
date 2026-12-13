@@ -64,6 +64,7 @@ class ImGuiDrawer : public WindowInputListener, public UIDrawer {
   }
 
   void Draw(UIDrawContext& ui_draw_context) override;
+  void ClearInput();
 
  protected:
   void OnKeyDown(KeyEvent& e) override;
@@ -87,7 +88,6 @@ class ImGuiDrawer : public WindowInputListener, public UIDrawer {
 
   void RenderDrawLists(ImDrawData* data, UIDrawContext& ui_draw_context);
 
-  void ClearInput();
   void OnKey(KeyEvent& e, bool is_down);
   void UpdateMousePosition(float x, float y);
   void SwitchToPhysicalMouseAndUpdateMousePosition(const MouseEvent& e);

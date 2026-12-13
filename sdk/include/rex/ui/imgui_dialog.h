@@ -38,6 +38,8 @@ class ImGuiDialog {
   void Then(rex::thread::Fence* fence);
 
   void Draw();
+  bool has_close_pending() const { return has_close_pending_; }
+  void FinishClose();
 
   // Whether the drawer must keep repainting (and reading input) at every UI tick while this dialog is shown. An
   // overlay that only changes along with the guest output returns false: every refresh of the guest output already

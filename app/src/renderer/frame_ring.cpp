@@ -317,8 +317,9 @@ bool FrameRing::Submit() {
   VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
   submit.commandBufferCount = buffer_count;
   submit.pCommandBuffers = buffers;
-  if (context_.Submit(submit, slot.fence) != VK_SUCCESS) {
-    REXLOG_ERROR("[renderer] vkQueueSubmit failed");
+  const VkResult submit_result = context_.Submit(submit, slot.fence);
+  if (submit_result != VK_SUCCESS) {
+    REXLOG_ERROR("[renderer] vkQueueSubmit failed (VkResult {})", int(submit_result));
     return false;
   }
   slot.pending = true;
