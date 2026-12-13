@@ -1,0 +1,33 @@
+#include <winver.h>
+#include "installer_version.h"
+
+1 ICON "nfsmw.ico"
+1 24 "setup.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION RELIFTED_VER_CSV
+ PRODUCTVERSION RELIFTED_VER_CSV
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "ReLifted"
+            VALUE "FileDescription", "Most Wanted ReLifted Uninstaller"
+            VALUE "FileVersion", RELIFTED_VER_STR
+            VALUE "InternalName", "Uninstall"
+            VALUE "OriginalFilename", "Uninstall.exe"
+            VALUE "ProductName", "Most Wanted ReLifted"
+            VALUE "ProductVersion", RELIFTED_VER_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
