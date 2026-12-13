@@ -7,6 +7,7 @@
 #include <rex/input/input.h>
 #include <rex/input/input_driver.h>
 #include <rex/input/input_system.h>
+#include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/logging.h>
 #include <rex/memory/utils.h>
 
@@ -772,6 +773,13 @@ bool Pilotar(PPCContext& ctx, uint8_t* base, double segundos, const EstadoCoche&
 
 }  // namespace
 
+void ActualizarContextoEntrada(const uint8_t* base) {
+  const bool en_carrera = Leer32(base, kEstadoJuego) == kEstadoCarrera;
+  rex::input::mnk::SetInputContext(
+      en_carrera ? rex::input::mnk::InputContext::kDriving
+                 : rex::input::mnk::InputContext::kMenu);
+}
+
 // Once per race, nfsmw_prueba_ia_conduce_retraso_s after entering the race state (after the intro and the
 // countdown), the game's ForceAIControl command for player 1. It rearms when leaving the race.
 void IaConduce(PPCContext& ctx, uint8_t* base) {
@@ -867,8 +875,10 @@ void EnvolverEntrada(rex::RuntimeConfig& config) {
 
 }  // namespace nfsmw::prueba
 
-// Render of each game frame (main thread): used as the clock to enable the AI in a race.
+// Render of each game frame (main thread): updates keyboard input context (menu vs driving)
+// and drives automated AI test clock when enabled.
 REX_HOOK_RAW(sub_824411B8) {
+  nfsmw::prueba::ActualizarContextoEntrada(base);
   if (REXCVAR_GET(nfsmw_prueba_ia_conduce)) {
     nfsmw::prueba::IaConduce(ctx, base);
   }

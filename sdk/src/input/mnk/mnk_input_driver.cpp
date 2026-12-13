@@ -30,48 +30,83 @@ REXCVAR_DEFINE_BOOL(mnk_mouse, false, "Input",
 REXCVAR_DEFINE_DOUBLE(mnk_sensitivity, 1.0, "Input", "Mouse sensitivity for right stick")
     .range(0.01, 10.0);
 
-REXCVAR_DEFINE_STRING(keybind_a, "Space,Return", "Input/Keybinds/Controller",
-                      "A button (Handbrake / Accept)");
-REXCVAR_DEFINE_STRING(keybind_b, "Control,Backspace", "Input/Keybinds/Controller",
-                      "B button (Speedbreaker / Back)");
-REXCVAR_DEFINE_STRING(keybind_x, "Shift,N", "Input/Keybinds/Controller", "X button (Nitrous N2O)");
-REXCVAR_DEFINE_STRING(keybind_y, "C,Y", "Input/Keybinds/Controller",
-                      "Y button (Change camera / Restart)");
-REXCVAR_DEFINE_STRING(keybind_left_trigger, "S,Down", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_BOOL(mnk_context_menu_keys, true, "Input",
+                    "Use PC-standard menu keys (Esc = Back in menus / Pause in-game, "
+                    "Enter = Select/Advance, Backspace = Delete, suppress triggers in menus)");
+
+constexpr const char* kDefaultKeybindA = "Space,Return";
+constexpr const char* kDefaultKeybindB = "Shift";
+constexpr const char* kDefaultKeybindX = "Control,Backspace";
+constexpr const char* kDefaultKeybindY = "C";
+constexpr const char* kDefaultKeybindLT = "S,Down";
+constexpr const char* kDefaultKeybindRT = "W,Up";
+constexpr const char* kDefaultKeybindLB = "Q";
+constexpr const char* kDefaultKeybindRB = "E";
+constexpr const char* kDefaultKeybindLStickUp = "W,Up";
+constexpr const char* kDefaultKeybindLStickDown = "S,Down";
+constexpr const char* kDefaultKeybindLStickLeft = "A,Left";
+constexpr const char* kDefaultKeybindLStickRight = "D,Right";
+constexpr const char* kDefaultKeybindLStickPress = "T";
+constexpr const char* kDefaultKeybindRStickUp = "Numpad8";
+constexpr const char* kDefaultKeybindRStickDown = "Numpad2";
+constexpr const char* kDefaultKeybindRStickLeft = "Numpad4";
+constexpr const char* kDefaultKeybindRStickRight = "Numpad6";
+constexpr const char* kDefaultKeybindRStickPress = "V";
+constexpr const char* kDefaultKeybindDpadUp = "1";
+constexpr const char* kDefaultKeybindDpadDown = "2";
+constexpr const char* kDefaultKeybindDpadLeft = "3,Tab";
+constexpr const char* kDefaultKeybindDpadRight = "4";
+constexpr const char* kDefaultKeybindBack = "R";
+constexpr const char* kDefaultKeybindStart = "Escape";
+
+REXCVAR_DEFINE_STRING(keybind_a, kDefaultKeybindA, "Input/Keybinds/Controller",
+                      "A button (Handbrake in race / Enter to Select & Advance in menus)");
+REXCVAR_DEFINE_STRING(keybind_b, kDefaultKeybindB, "Input/Keybinds/Controller",
+                      "B button (Nitrous N2O in race / Esc to Go Back in menus)");
+REXCVAR_DEFINE_STRING(keybind_x, kDefaultKeybindX, "Input/Keybinds/Controller",
+                      "X button (Speedbreaker in race / Backspace to Delete in menus)");
+REXCVAR_DEFINE_STRING(keybind_y, kDefaultKeybindY, "Input/Keybinds/Controller",
+                      "Y button (Look back)");
+REXCVAR_DEFINE_STRING(keybind_left_trigger, kDefaultKeybindLT, "Input/Keybinds/Controller",
                       "Left trigger (Brake / Reverse)");
-REXCVAR_DEFINE_STRING(keybind_right_trigger, "W,Up", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_right_trigger, kDefaultKeybindRT, "Input/Keybinds/Controller",
                       "Right trigger (Accelerate)");
-REXCVAR_DEFINE_STRING(keybind_left_shoulder, "Q", "Input/Keybinds/Controller",
-                      "Left shoulder (Shift down / Previous tab)");
-REXCVAR_DEFINE_STRING(keybind_right_shoulder, "E", "Input/Keybinds/Controller",
-                      "Right shoulder (Shift up / Next tab)");
-REXCVAR_DEFINE_STRING(keybind_lstick_up, "W,Up", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_left_shoulder, kDefaultKeybindLB, "Input/Keybinds/Controller",
+                      "Left shoulder (Previous tab / Shift down)");
+REXCVAR_DEFINE_STRING(keybind_right_shoulder, kDefaultKeybindRB, "Input/Keybinds/Controller",
+                      "Right shoulder (Change camera / Next tab / Shift up)");
+REXCVAR_DEFINE_STRING(keybind_lstick_up, kDefaultKeybindLStickUp, "Input/Keybinds/Controller",
                       "Left stick up (Menu up)");
-REXCVAR_DEFINE_STRING(keybind_lstick_down, "S,Down", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_lstick_down, kDefaultKeybindLStickDown, "Input/Keybinds/Controller",
                       "Left stick down (Menu down)");
-REXCVAR_DEFINE_STRING(keybind_lstick_left, "A,Left", "Input/Keybinds/Controller",
-                      "Left stick left (Steer left)");
-REXCVAR_DEFINE_STRING(keybind_lstick_right, "D,Right", "Input/Keybinds/Controller",
-                      "Left stick right (Steer right)");
-REXCVAR_DEFINE_STRING(keybind_lstick_press, "R", "Input/Keybinds/Controller",
-                      "Left stick press (Reset car)");
-REXCVAR_DEFINE_STRING(keybind_rstick_up, "Numpad8", "Input/Keybinds/Controller", "Right stick up");
-REXCVAR_DEFINE_STRING(keybind_rstick_down, "Numpad2", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_lstick_left, kDefaultKeybindLStickLeft, "Input/Keybinds/Controller",
+                      "Left stick left (Steer left / Menu left)");
+REXCVAR_DEFINE_STRING(keybind_lstick_right, kDefaultKeybindLStickRight, "Input/Keybinds/Controller",
+                      "Left stick right (Steer right / Menu right)");
+REXCVAR_DEFINE_STRING(keybind_lstick_press, kDefaultKeybindLStickPress, "Input/Keybinds/Controller",
+                      "Left stick press (Change EA Trax song)");
+REXCVAR_DEFINE_STRING(keybind_rstick_up, kDefaultKeybindRStickUp, "Input/Keybinds/Controller",
+                      "Right stick up");
+REXCVAR_DEFINE_STRING(keybind_rstick_down, kDefaultKeybindRStickDown, "Input/Keybinds/Controller",
                       "Right stick down");
-REXCVAR_DEFINE_STRING(keybind_rstick_left, "Numpad4", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_rstick_left, kDefaultKeybindRStickLeft, "Input/Keybinds/Controller",
                       "Right stick left");
-REXCVAR_DEFINE_STRING(keybind_rstick_right, "Numpad6", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_rstick_right, kDefaultKeybindRStickRight, "Input/Keybinds/Controller",
                       "Right stick right");
-REXCVAR_DEFINE_STRING(keybind_rstick_press, "L", "Input/Keybinds/Controller",
-                      "Right stick press (Look back)");
-REXCVAR_DEFINE_STRING(keybind_dpad_up, "1,I", "Input/Keybinds/Controller", "D-pad up");
-REXCVAR_DEFINE_STRING(keybind_dpad_down, "2,K", "Input/Keybinds/Controller", "D-pad down");
-REXCVAR_DEFINE_STRING(keybind_dpad_left, "3,J", "Input/Keybinds/Controller", "D-pad left");
-REXCVAR_DEFINE_STRING(keybind_dpad_right, "4,F", "Input/Keybinds/Controller", "D-pad right");
-REXCVAR_DEFINE_STRING(keybind_back, "Tab,M", "Input/Keybinds/Controller",
-                      "Back button (World map)");
-REXCVAR_DEFINE_STRING(keybind_start, "Escape,P", "Input/Keybinds/Controller",
-                      "Start button (Pause)");
+REXCVAR_DEFINE_STRING(keybind_rstick_press, kDefaultKeybindRStickPress, "Input/Keybinds/Controller",
+                      "Right stick press (Camera)");
+REXCVAR_DEFINE_STRING(keybind_dpad_up, kDefaultKeybindDpadUp, "Input/Keybinds/Controller",
+                      "D-pad up (Enter event / Safe House)");
+REXCVAR_DEFINE_STRING(keybind_dpad_down, kDefaultKeybindDpadDown, "Input/Keybinds/Controller",
+                      "D-pad down (Blacklist)");
+REXCVAR_DEFINE_STRING(keybind_dpad_left, kDefaultKeybindDpadLeft, "Input/Keybinds/Controller",
+                      "D-pad left (World map)");
+REXCVAR_DEFINE_STRING(keybind_dpad_right, kDefaultKeybindDpadRight, "Input/Keybinds/Controller",
+                      "D-pad right (SMS)");
+REXCVAR_DEFINE_STRING(keybind_back, kDefaultKeybindBack, "Input/Keybinds/Controller",
+                      "Back button (Reset car)");
+REXCVAR_DEFINE_STRING(keybind_start, kDefaultKeybindStart, "Input/Keybinds/Controller",
+                      "Start button (Pause in-game)");
 REXCVAR_DEFINE_STRING(keybind_guide, "", "Input/Keybinds/Controller", "Guide button");
 
 namespace rex::input::mnk {
@@ -158,6 +193,33 @@ bool TokenPressed(const bool (&key_down)[256], std::string_view token, uint8_t l
 }
 
 std::atomic<bool> mouse_look_active{true};
+std::atomic<uint8_t> input_context{static_cast<uint8_t>(InputContext::kMenu)};
+
+struct PadKeystrokeBit {
+  uint32_t mask;
+  uint16_t vk_pad;
+};
+
+constexpr PadKeystrokeBit kPadKeystrokeBits[] = {
+    {X_INPUT_GAMEPAD_A, 0x5800},
+    {X_INPUT_GAMEPAD_B, 0x5801},
+    {X_INPUT_GAMEPAD_X, 0x5802},
+    {X_INPUT_GAMEPAD_Y, 0x5803},
+    {X_INPUT_GAMEPAD_RIGHT_SHOULDER, 0x5804},
+    {X_INPUT_GAMEPAD_LEFT_SHOULDER, 0x5805},
+    {1u << 16, 0x5806},  // LT
+    {1u << 17, 0x5807},  // RT
+    {X_INPUT_GAMEPAD_DPAD_UP, 0x5810},
+    {X_INPUT_GAMEPAD_DPAD_DOWN, 0x5811},
+    {X_INPUT_GAMEPAD_DPAD_LEFT, 0x5812},
+    {X_INPUT_GAMEPAD_DPAD_RIGHT, 0x5813},
+    {X_INPUT_GAMEPAD_START, 0x5814},
+    {X_INPUT_GAMEPAD_BACK, 0x5815},
+    {1u << 18, 0x5820},  // LTHUMB_UP
+    {1u << 19, 0x5821},  // LTHUMB_DOWN
+    {1u << 20, 0x5822},  // LTHUMB_RIGHT
+    {1u << 21, 0x5823},  // LTHUMB_LEFT
+};
 
 }  // namespace
 
@@ -167,6 +229,14 @@ void SetMouseLookActive(bool active) {
 
 bool IsMouseLookActive() {
   return mouse_look_active.load(std::memory_order_relaxed);
+}
+
+void SetInputContext(InputContext ctx) {
+  input_context.store(static_cast<uint8_t>(ctx), std::memory_order_relaxed);
+}
+
+InputContext GetInputContext() {
+  return static_cast<InputContext>(input_context.load(std::memory_order_relaxed));
 }
 
 using rex::ui::VirtualKey;
@@ -296,13 +366,43 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
 
   std::lock_guard lock(state_mutex_);
 
+  const bool menu_mode =
+      REXCVAR_GET(mnk_context_menu_keys) && GetInputContext() == InputContext::kMenu;
+
+  const std::string bind_a = REXCVAR_GET(keybind_a);
+  const std::string bind_b = REXCVAR_GET(keybind_b);
+  const std::string bind_x = REXCVAR_GET(keybind_x);
+  const std::string bind_start = REXCVAR_GET(keybind_start);
+  const std::string bind_lt = REXCVAR_GET(keybind_left_trigger);
+  const std::string bind_rt = REXCVAR_GET(keybind_right_trigger);
+
   uint16_t buttons = 0;
-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_a)))
+  // In menu mode (when using defaults), PC-standard navigation keys stay cleanly
+  // separated from driving keys: Enter = Select/Advance (A), Esc = Go Back (B),
+  // Backspace = Delete (X), and LT/RT are suppressed so W/S only navigate menus.
+  // In driving mode, Esc = Pause (Start), Space = Handbrake (A), Shift = Nitro (B),
+  // Ctrl = Speedbreaker (X), while Enter/Backspace still work in the Pause overlay.
+  if (menu_mode && bind_a == kDefaultKeybindA) {
+    if (IsBindPressed(key_down_, "Return,NumpadEnter"))
+      buttons |= X_INPUT_GAMEPAD_A;
+  } else if (IsBindPressed(key_down_, bind_a)) {
     buttons |= X_INPUT_GAMEPAD_A;
-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_b)))
+  }
+
+  if (menu_mode && bind_b == kDefaultKeybindB) {
+    if (IsBindPressed(key_down_, "Escape"))
+      buttons |= X_INPUT_GAMEPAD_B;
+  } else if (IsBindPressed(key_down_, bind_b)) {
     buttons |= X_INPUT_GAMEPAD_B;
-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_x)))
+  }
+
+  if (menu_mode && bind_x == kDefaultKeybindX) {
+    if (IsBindPressed(key_down_, "Backspace"))
+      buttons |= X_INPUT_GAMEPAD_X;
+  } else if (IsBindPressed(key_down_, bind_x)) {
     buttons |= X_INPUT_GAMEPAD_X;
+  }
+
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_y)))
     buttons |= X_INPUT_GAMEPAD_Y;
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_left_shoulder)))
@@ -315,8 +415,14 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
     buttons |= X_INPUT_GAMEPAD_RIGHT_THUMB;
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_back)))
     buttons |= X_INPUT_GAMEPAD_BACK;
-  if (IsBindPressed(key_down_, REXCVAR_GET(keybind_start)))
+
+  if (menu_mode && bind_start == kDefaultKeybindStart) {
+    // Esc is routed to B (Go Back) in frontend menus; Start stays reserved for
+    // in-game Pause unless the user assigns a custom keybind_start.
+  } else if (IsBindPressed(key_down_, bind_start)) {
     buttons |= X_INPUT_GAMEPAD_START;
+  }
+
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_guide)))
     buttons |= X_INPUT_GAMEPAD_GUIDE;
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_dpad_up)))
@@ -328,8 +434,14 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_dpad_right)))
     buttons |= X_INPUT_GAMEPAD_DPAD_RIGHT;
 
-  uint8_t lt = IsBindPressed(key_down_, REXCVAR_GET(keybind_left_trigger)) ? 0xFF : 0;
-  uint8_t rt = IsBindPressed(key_down_, REXCVAR_GET(keybind_right_trigger)) ? 0xFF : 0;
+  uint8_t lt = 0;
+  uint8_t rt = 0;
+  if (!(menu_mode && bind_lt == kDefaultKeybindLT)) {
+    lt = IsBindPressed(key_down_, bind_lt) ? 0xFF : 0;
+  }
+  if (!(menu_mode && bind_rt == kDefaultKeybindRT)) {
+    rt = IsBindPressed(key_down_, bind_rt) ? 0xFF : 0;
+  }
 
   int32_t lx = 0;
   int32_t ly = 0;
@@ -341,6 +453,23 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
     ly += INT16_MAX;
   if (IsBindPressed(key_down_, REXCVAR_GET(keybind_lstick_down)))
     ly -= INT16_MAX;
+
+  uint32_t pad_mask = buttons;
+  if (lt > 0) pad_mask |= (1u << 16);
+  if (rt > 0) pad_mask |= (1u << 17);
+  if (ly > 0) pad_mask |= (1u << 18);
+  if (ly < 0) pad_mask |= (1u << 19);
+  if (lx > 0) pad_mask |= (1u << 20);
+  if (lx < 0) pad_mask |= (1u << 21);
+  const uint32_t changed = pad_mask ^ prev_pad_mask_;
+  if (changed != 0) {
+    for (const auto& entry : kPadKeystrokeBits) {
+      if ((changed & entry.mask) != 0 && keystroke_queue_.size() < 64) {
+        EnqueueKeystroke(entry.vk_pad, (pad_mask & entry.mask) != 0);
+      }
+    }
+    prev_pad_mask_ = pad_mask;
+  }
 
   int32_t rx = 0;
   int32_t ry = 0;
@@ -588,6 +717,10 @@ void MnkInputDriver::OnLostFocus(rex::ui::UISetupEvent&) {
   {
     std::lock_guard lock(state_mutex_);
     std::memset(key_down_, 0, sizeof(key_down_));
+    prev_pad_mask_ = 0;
+    while (!keystroke_queue_.empty()) {
+      keystroke_queue_.pop();
+    }
     mouse_dx_ = 0.0f;
     mouse_dy_ = 0.0f;
   }

@@ -25,6 +25,13 @@ namespace rex::input::mnk {
 void SetMouseLookActive(bool active);
 bool IsMouseLookActive();
 
+enum class InputContext : uint8_t {
+  kMenu = 0,     // Frontend / menus
+  kDriving = 1,  // Active gameplay / racing / free roam
+};
+void SetInputContext(InputContext ctx);
+InputContext GetInputContext();
+
 class MnkInputDriver final : public InputDriver,
                              public rex::ui::WindowInputListener,
                              public rex::ui::WindowListener {
@@ -99,8 +106,9 @@ class MnkInputDriver final : public InputDriver,
 
   std::atomic<bool> has_focus_{true};
 
-  // Keystroke queue
+  // Keystroke queue and previous logical gamepad bitmask for edge detection.
   std::queue<X_INPUT_KEYSTROKE> keystroke_queue_;
+  uint32_t prev_pad_mask_ = 0;
 
   // Packet number incremented on state change
   uint32_t packet_number_ = 0;
