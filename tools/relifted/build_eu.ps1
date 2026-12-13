@@ -49,16 +49,36 @@ New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
 $env:TEMP = $tmpDir
 $env:TMP = $tmpDir
 
-$cmakeBin = Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
-$ninjaBin = Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja'
+$pythonExe = if ($cfg.tools.PSObject.Properties['python'] -and $cfg.tools.python) { [string]$cfg.tools.python } else { 'python' }
+$cmakeBin = if ($cfg.tools.PSObject.Properties['cmake_bin'] -and $cfg.tools.cmake_bin) {
+    [string]$cfg.tools.cmake_bin
+} else {
+    Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $cmakeBin 'cmake.exe'))) {
+    $cmdCmake = Get-Command cmake -ErrorAction SilentlyContinue
+    if ($cmdCmake) { $cmakeBin = Split-Path -Parent $cmdCmake.Source }
+}
+$ninjaBin = if ($cfg.tools.PSObject.Properties['ninja_bin'] -and $cfg.tools.ninja_bin) {
+    [string]$cfg.tools.ninja_bin
+} else {
+    Join-Path $vsRoot 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $ninjaBin 'ninja.exe'))) {
+    $cmdNinja = Get-Command ninja -ErrorAction SilentlyContinue
+    if ($cmdNinja) { $ninjaBin = Split-Path -Parent $cmdNinja.Source }
+}
 $vcvars = Join-Path $vsRoot 'VC\Auxiliary\Build\vcvars64.bat'
 
 if (-not (Test-Path -LiteralPath (Join-Path $llvmBin 'clang++.exe'))) {
-    throw "Clang 20 not found at $llvmBin"
+    throw "Clang 20+ not found at $llvmBin"
+}
+if (-not (Test-Path -LiteralPath $vcvars)) {
+    throw "vcvars64.bat not found at $vcvars"
 }
 
 # 1. Sync merged private SDK
-python -B -X utf8 (Join-Path $repo 'tools\relifted\prepare_sdk.py') `
+& $pythonExe -B -X utf8 (Join-Path $repo 'tools\relifted\prepare_sdk.py') `
     --repo $repo --thirdparty-cache $tpCache --dest $sdkMerged
 if ($LASTEXITCODE -ne 0) { throw "prepare_sdk.py failed" }
 
@@ -95,7 +115,7 @@ if (-not $SkipCodegen) {
     )
     if ($AddressTable) { $prepArgs += @('--address-table', $AddressTable) }
     if ($CleanWorktree) { $prepArgs += '--clean' }
-    & python @prepArgs
+    & $pythonExe @prepArgs
     if ($LASTEXITCODE -ne 0) { throw "prepare_eu_tree.py failed: $LASTEXITCODE" }
 }
 

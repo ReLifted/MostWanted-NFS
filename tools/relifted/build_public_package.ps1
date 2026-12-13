@@ -28,6 +28,7 @@ $allowlistRoots = @(
     '.github',
     '.gitignore',
     '.githooks',
+    'Build-ReLifted.bat',
     'LICENSE',
     'PLAN.md',
     'README.md',

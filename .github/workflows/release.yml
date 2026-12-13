@@ -93,11 +93,11 @@ jobs:
           - **Renderer & performance:** Vulkan 4K (`3840x2160`) internal scaling without exceeding Xbox 360 guest memory, live ultrawide (21:9 / 32:9) & FOV while keeping menus/HUD proportional, batched texture staging (city-entry texture upload reduced from ~350 ms to ~15 ms), plus `F3` telemetry and `F4` live settings overlays.
           - **Stability fixes:** resolved `Alt+F4` close deadlock, prevented launcher "Not Responding" stalls, and added full public CI and packaging checks.
 
-          ## Testing on another Windows PC
+          ## Testing on another Windows PC (1-click setup)
           1. Download and extract the source archive below (or clone at tag `__REL_TAG__`).
-          2. Install the prerequisites listed in `docs/building.md` (Windows 10/11 x64, Vulkan 1.1+ GPU, LLVM/Clang 20, Visual Studio C++ Build Tools, CMake, Ninja, Python 3.10+).
-          3. Point `config.local.json` to your own PAL Europe ISO or extracted folder and run `tools/relifted/build_eu.ps1`.
-          4. Launch **Most Wanted ReLifted.exe** from your private `build/run-pc-eu/` directory.
+          2. Double-click **`Build-ReLifted.bat`** in the extracted folder.
+          3. Select your own Xbox 360 PAL Europe `.iso` (or extracted folder containing `default.xex`) when prompted. The script automatically checks/installs the required Windows build tools via `winget`, caches the open-source ReXGlue SDK libraries in `%LOCALAPPDATA%\ReLifted\MostWanted-local`, builds **Most Wanted ReLifted.exe**, and launches it.
+          4. For manual/offline builds, see `docs/building.md`.
 
           ## Verification checksum
           ```

@@ -6,11 +6,19 @@ ReLifted runs offline. It has no accounts, telemetry, payment system or update s
 
 ## Getting started
 
-1. Follow the [Windows build guide](docs/building.md) to set up the private workspace, compiler and SDK dependencies.
-2. Run `tools/relifted/build_eu.ps1` in PowerShell. PAL Europe is the default build.
-3. Open **Most Wanted ReLifted.exe** in the private `build/run-pc-eu/` directory. Keep the starter next to its `data/` folder. This folder contains the host, edition DLL, runtime DLLs, settings and saves. Custom builds use `build/run-<BuildName>/`.
-4. Choose an ISO or a folder containing `default.xex`. In **Diagnostics**, select **Verify copy** to check the executable fingerprint, required data archives, video files and available storage.
-5. Press **Play**. ReLifted reads the source directly and generates the local shader library on first use. Some display changes restart the application automatically.
+### Quick 1-click setup (recommended)
+
+1. Download and extract the latest release ZIP (or clone this repository).
+2. Double-click **`Build-ReLifted.bat`**.
+3. The assistant automatically detects or installs required Windows build tools via `winget` (Git, Python 3, LLVM/Clang 20+, Visual Studio C++ Build Tools, CMake, Ninja), asks you to select your own Xbox 360 `.iso` (or extracted folder containing `default.xex`), downloads the open-source ReXGlue SDK third-party libraries into `%LOCALAPPDATA%\ReLifted\MostWanted-local`, builds **Most Wanted ReLifted.exe**, and offers to launch it.
+4. Press **Play**. ReLifted reads your disc image directly and generates the local shader library on first use.
+
+### Manual build (advanced)
+
+1. Follow the [Windows build guide](docs/building.md) to set up a custom private workspace and `config.local.json`.
+2. Run `tools/relifted/build_eu.ps1` in PowerShell (PAL Europe is the default build).
+3. Open **Most Wanted ReLifted.exe** in your private `build/run-pc-eu/` directory. Keep the starter next to its `data/` folder.
+4. In **Diagnostics**, select **Verify copy** to check the executable fingerprint, required data archives, video files and available storage.
 
 The launcher defaults to English. **Settings** also offers Spanish, Portuguese, German, Italian, French and the Windows language. The game uses the language resources on your disc.
 

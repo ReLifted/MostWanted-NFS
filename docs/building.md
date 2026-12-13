@@ -7,7 +7,23 @@ The build runs in two stages, always inside a private directory **outside Git**:
 
 Generated code and compiled binaries contain code derived from your disc and **must never be committed to Git or redistributed**.
 
-## Requirements
+## Quick 1-click setup (recommended)
+
+If you downloaded a source release ZIP (or cloned the repository), double-click **`Build-ReLifted.bat`** in the root folder.
+
+The assistant (`tools/relifted/setup_and_build.ps1`) will:
+1. Check for **Git**, **Python 3.10+**, **LLVM/Clang 20+**, **Visual Studio C++ Build Tools**, **CMake**, and **Ninja** — and offer/install missing ones automatically via `winget`.
+2. Open a Windows file picker for your Xbox 360 `.iso` (or extracted folder with `default.xex`) and verify it in read-only mode.
+3. Cache the open-source ReXGlue SDK v0.10.0 third-party libraries in `%LOCALAPPDATA%\ReLifted\MostWanted-local` (outside the repository).
+4. Build `Most Wanted ReLifted.exe` and `data\` (`nfsmw.exe`, `nfsmw_<edition>.dll`, `rexruntime.dll`, `rexgpu-xenos.dll`) and offer to launch the game immediately.
+
+Optional command-line flags for `Build-ReLifted.bat` / `tools/relifted/setup_and_build.ps1`:
+- `-Source "<path to .iso or folder>"` — skip the file picker
+- `-Workspace "<private folder>"` — store the build outside `%LOCALAPPDATA%`
+- `-NoAutoInstall` — fail instead of invoking `winget` when a tool is missing
+- `-CheckToolsOnly` — verify the toolchain without building
+
+## Requirements (manual setup)
 
 - Windows 10/11 x64 and a Vulkan 1.1+ compatible GPU
 - LLVM/Clang 20 (`clang`, `clang++`, `lld-link`)
