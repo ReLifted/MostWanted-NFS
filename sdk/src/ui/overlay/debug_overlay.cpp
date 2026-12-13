@@ -138,13 +138,19 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
   ImGui::SetNextWindowSize(ImVec2(280, 280), ImGuiCond_FirstUseEver);
 #else
-  ImGui::SetNextWindowSize(ImVec2(220, 60), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(335, 171), ImGuiCond_Always);
 #endif
-  ImGui::SetNextWindowBgAlpha(0.5f);
+  ImGui::SetNextWindowBgAlpha(.9f);
+  ImGui::PushStyleColor(ImGuiCol_TitleBg, IM_COL32(32,43,60,255));
+  ImGui::PushStyleColor(ImGuiCol_TitleBgActive, IM_COL32(53,70,94,255));
+  ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(45,59,78,255));
+  ImGui::PushStyleColor(ImGuiCol_PlotLines, IM_COL32(255,164,83,255));
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(32,43,60,255));
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(12,17,26,255));
   // It only shows data: no navigation and no focus when it appears. On Switch
   // the menus are driven with the game controller, and opening this overlay
   // (L+R+Up) must not take the controller away while driving.
-  if (ImGui::Begin("Debug##overlay", nullptr,
+  if (ImGui::Begin("Performance##overlay", nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNavInputs |
                        ImGuiWindowFlags_NoFocusOnAppearing)) {
 #if REX_PLATFORM_SWITCH
@@ -153,21 +159,21 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
     if (stats_provider_) {
       auto stats = stats_provider_();
       if (stats.frame_count > 0) {
-        ImGui::Text("Guest: %.1f FPS (%.2f ms)", stats.fps, stats.frame_time_ms);
+        ImGui::Text("%.1f FPS    %.2f ms    %u x %u", stats.fps, stats.frame_time_ms, stats.width, stats.height);
+        ImGui::Text("CPU draws %.2f ms", stats.cpu_draw_ms);
+        ImGui::SameLine();
+        if (stats.gpu_ms > 0) ImGui::Text("   GPU %.2f ms", stats.gpu_ms);
+        else ImGui::TextUnformatted("   GPU n/a");
+        if (last_sample_ != stats.frame_count) {
+          last_sample_ = stats.frame_count;
+          frame_time_history_[frame_history_idx_] = float(stats.interval_ms);
+          frame_history_idx_ = (frame_history_idx_ + 1) % kFrameHistorySize;
+        }
+        ImGui::PlotLines("##ft", frame_time_history_.data(), kFrameHistorySize,
+                         int(frame_history_idx_), "Frame time (ms)", 0.f, 50.f, ImVec2(-1, 62));
       }
     }
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
-    ImGui::Separator();
-
-    // Frame time graph
-    auto ft_us = rex::perf::GetSnapshotCounter(rex::perf::CounterId::kFrameTimeUs);
-    float ft_ms = static_cast<float>(ft_us) / 1000.0f;
-    frame_time_history_[frame_history_idx_] = ft_ms;
-    frame_history_idx_ = (frame_history_idx_ + 1) % kFrameHistorySize;
-    ImGui::PlotLines("##ft", frame_time_history_.data(), kFrameHistorySize,
-                     static_cast<int>(frame_history_idx_), "Frame (ms)", 0.0f, 50.0f,
-                     ImVec2(200, 40));
-
     // GPU
     ImGui::Text("Draw: %" PRId64 "  Stalls: %" PRId64 "  Verts: %" PRId64,
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kDrawCalls),
@@ -204,22 +210,7 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
   }
   ImGui::End();
 
-  // Build stamp watermark -- centered near bottom of screen
-  auto text_size = ImGui::CalcTextSize(REXGLUE_BUILD_STAMP);
-  float padding = ImGui::GetStyle().WindowPadding.x * 2.0f;
-  float bottom_offset = io.DisplaySize.y * 0.03f;
-  ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - text_size.x - padding) * 0.5f,
-                                 io.DisplaySize.y - text_size.y - bottom_offset));
-  ImGui::SetNextWindowSize(ImVec2(0, 0));
-  ImGui::PushStyleColor(ImGuiCol_Text, imgui_drawer()->style().debug.muted_text);
-  if (ImGui::Begin("##watermark", nullptr,
-                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
-                       ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
-                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
-    ImGui::TextUnformatted(REXGLUE_BUILD_STAMP);
-  }
-  ImGui::End();
-  ImGui::PopStyleColor();
+  ImGui::PopStyleColor(6);
 }
 
 }  // namespace rex::ui

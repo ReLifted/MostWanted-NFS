@@ -191,6 +191,11 @@ Entry* HostPathDevice::ResolvePath(const std::string_view path) {
 void HostPathDevice::PopulateEntry(HostPathEntry* parent_entry) {
   auto child_infos = rex::filesystem::ListFiles(parent_entry->host_path());
   for (auto& child_info : child_infos) {
+    if (mount_path() == "\\Device\\ReLiftedMods") {
+      std::error_code ec;
+      const auto path = parent_entry->host_path() / child_info.name;
+      if (std::filesystem::is_symlink(path, ec) || ec) continue;
+    }
     auto child = HostPathEntry::Create(this, parent_entry,
                                        parent_entry->host_path() / child_info.name, child_info);
     parent_entry->children_.push_back(std::unique_ptr<Entry>(child));

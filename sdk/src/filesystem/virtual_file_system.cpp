@@ -22,6 +22,25 @@ REXCVAR_DEFINE_BOOL(allow_game_relative_writes, false, "Filesystem",
 
 namespace rex::filesystem {
 
+// Only data files already present on the game volume are eligible.
+// Directory lookups, executable loading, save devices and writes retain their original paths.
+static Entry* GameReplacement(const std::vector<std::unique_ptr<Device>>& devices, Entry* original) {
+  if (!original || (original->attributes() & kFileAttributeDirectory) ||
+      original->device()->mount_path() != "\\Device\\Harddisk0\\Partition1") return original;
+  const auto& path = original->path();
+  const auto dot = path.rfind('.');
+  if (dot == std::string::npos) return original;
+  const auto ext = std::string_view(path).substr(dot);
+  if (!rex::string::utf8_equal_case(ext, ".bin") && !rex::string::utf8_equal_case(ext, ".wmv") &&
+      !rex::string::utf8_equal_case(ext, ".mus") && !rex::string::utf8_equal_case(ext, ".abk")) return original;
+  for (const auto& device : devices) {
+    if (device->mount_path() != "\\Device\\ReLiftedMods") continue;
+    auto* entry = device->ResolvePath(path);
+    if (entry && !(entry->attributes() & kFileAttributeDirectory)) return entry;
+  }
+  return original;
+}
+
 VirtualFileSystem::VirtualFileSystem() {}
 
 VirtualFileSystem::~VirtualFileSystem() {
@@ -131,7 +150,7 @@ Entry* VirtualFileSystem::ResolvePath(const std::string_view path) {
 
   const auto& device = *it;
   auto relative_path = normalized_path.substr(device->mount_path().size());
-  auto* entry = device->ResolvePath(relative_path);
+  auto* entry = GameReplacement(devices_, device->ResolvePath(relative_path));
 
   if (entry) {
     if (had_symlink) {
@@ -229,6 +248,7 @@ X_STATUS VirtualFileSystem::OpenFile(Entry* root_entry, const std::string_view p
     entry = !root_entry ? ResolvePath(path) : root_entry->GetChild(path);
   }
 
+  if (!(desired_access & FileAccess::kFileWriteData)) entry = GameReplacement(devices_, entry);
   if (entry) {
     if (entry->attributes() & kFileAttributeDirectory && is_non_directory) {
       return X_STATUS_FILE_IS_A_DIRECTORY;

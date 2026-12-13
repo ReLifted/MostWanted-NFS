@@ -274,6 +274,17 @@ class Window {
   bool IsFullscreen() const { return fullscreen_; }
   void SetFullscreen(bool new_fullscreen);
 
+  // Applies full display settings (fullscreen, borderless, client size, monitor)
+  // live to an open window without requiring a process restart.
+  virtual void ApplyDisplaySettings(bool fullscreen, bool borderless, uint32_t width,
+                                    uint32_t height, int32_t monitor_index) {
+    (void)borderless;
+    (void)width;
+    (void)height;
+    (void)monitor_index;
+    SetFullscreen(fullscreen);
+  }
+
   // Desired state stored by the common Window, externally modifiable, read-only
   // in the implementation.
   const std::string& GetTitle() const { return title_; }

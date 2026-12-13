@@ -42,6 +42,8 @@
 #include <rex/ui/surface_gnulinux.h>
 #endif
 
+REXCVAR_DEFINE_BOOL(window_borderless, false, "UI/Window", "Hide the window frame");
+
 namespace rex::ui {
 
 namespace {
@@ -115,6 +117,74 @@ MouseEvent::Button TranslateSDLMouseButton(Uint8 button) {
   }
 }
 
+SDL_DisplayID ResolveTargetDisplay(int32_t monitor_index) {
+  if (monitor_index > 0) {
+    int display_count = 0;
+    SDL_DisplayID* displays = SDL_GetDisplays(&display_count);
+    if (displays) {
+      SDL_DisplayID chosen = 0;
+      if (monitor_index <= display_count) {
+        chosen = displays[monitor_index - 1];
+      } else {
+        REXLOG_WARN("monitor cvar is {} but only {} display(s) present; using primary",
+                    monitor_index, display_count);
+      }
+      SDL_free(displays);
+      if (chosen != 0) {
+        return chosen;
+      }
+    }
+  }
+  return SDL_GetPrimaryDisplay();
+}
+
+void ComputeTargetWindowGeometry(SDL_DisplayID display, bool borderless, uint32_t requested_width,
+                                 uint32_t requested_height, int border_h, int border_v,
+                                 int& out_width, int& out_height, bool& out_fill_display,
+                                 SDL_Rect& out_bounds) {
+  out_fill_display = false;
+  out_bounds = {0, 0, 0, 0};
+  SDL_Rect usable = {0, 0, 0, 0};
+  const bool have_bounds = display != 0 && SDL_GetDisplayBounds(display, &out_bounds);
+  const bool have_usable = display != 0 && SDL_GetDisplayUsableBounds(display, &usable);
+  if (!have_usable && have_bounds) {
+    usable = out_bounds;
+  }
+
+  if (borderless) {
+    if (requested_width == 0 || requested_height == 0) {
+      if (have_bounds && out_bounds.w > 0 && out_bounds.h > 0) {
+        out_width = out_bounds.w;
+        out_height = out_bounds.h;
+        out_fill_display = true;
+        return;
+      }
+      out_width = 1280;
+      out_height = 720;
+      return;
+    }
+    out_width = int(requested_width);
+    out_height = int(requested_height);
+    if (have_bounds && out_bounds.w > 0 && out_bounds.h > 0) {
+      out_width = std::clamp(out_width, 320, out_bounds.w);
+      out_height = std::clamp(out_height, 240, out_bounds.h);
+      if (out_width == out_bounds.w && out_height == out_bounds.h) {
+        out_fill_display = true;
+      }
+    }
+    return;
+  }
+
+  out_width = requested_width > 0 ? int(requested_width) : 1280;
+  out_height = requested_height > 0 ? int(requested_height) : 720;
+  if (have_usable && usable.w > 0 && usable.h > 0) {
+    const int max_w = std::max(320, usable.w - border_h);
+    const int max_h = std::max(240, usable.h - border_v);
+    out_width = std::clamp(out_width, 320, max_w);
+    out_height = std::clamp(out_height, 240, max_h);
+  }
+}
+
 }  // namespace
 
 std::unique_ptr<Window> Window::Create(WindowedAppContext& app_context,
@@ -136,16 +206,33 @@ WindowSDL::~WindowSDL() {
 }
 
 bool WindowSDL::OpenImpl() {
-  // SDL window coordinates are physical pixels on Windows and X11. Cocoa
-  // uses logical points and applies the backing scale itself.
-  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
-#if REX_PLATFORM_MAC
+  const bool borderless = REXCVAR_GET(window_borderless);
+  const SDL_DisplayID display = ResolveTargetDisplay(REXCVAR_GET(monitor));
+  const bool explicit_size = REXCVAR_GET(window_width) > 0 && REXCVAR_GET(window_height) > 0;
+  const uint32_t req_w = explicit_size ? uint32_t(REXCVAR_GET(window_width))
+                                       : (borderless ? 0u : GetDesiredLogicalWidth());
+  const uint32_t req_h = explicit_size ? uint32_t(REXCVAR_GET(window_height))
+                                       : (borderless ? 0u : GetDesiredLogicalHeight());
+
   int initial_width = int(GetDesiredLogicalWidth());
   int initial_height = int(GetDesiredLogicalHeight());
+  bool fill_display = false;
+  SDL_Rect display_bounds = {0, 0, 0, 0};
+#if REX_PLATFORM_MAC
+  if (req_w > 0 && req_h > 0) {
+    initial_width = int(req_w);
+    initial_height = int(req_h);
+  }
 #else
-  int initial_width = int(SizeToPhysical(GetDesiredLogicalWidth()));
-  int initial_height = int(SizeToPhysical(GetDesiredLogicalHeight()));
+  // Explicit pixel window sizes on Windows/Linux must not be inflated by OS DPI
+  // scaling, and windowed sizes are clamped so the frame fits on the monitor.
+  ComputeTargetWindowGeometry(display, borderless && !IsFullscreen(), req_w, req_h,
+                              /*border_h=*/16, /*border_v=*/40, initial_width, initial_height,
+                              fill_display, display_bounds);
 #endif
+
+  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
+  if (borderless && !IsFullscreen()) flags |= SDL_WINDOW_BORDERLESS;
   sdl_window_ = SDL_CreateWindow(GetTitle().c_str(), initial_width, initial_height, flags);
   if (!sdl_window_) {
     REXLOG_ERROR("SDL_CreateWindow failed: {}", SDL_GetError());
@@ -154,26 +241,18 @@ bool WindowSDL::OpenImpl() {
   sdl_window_id_ = SDL_GetWindowID(sdl_window_);
   sdl_app_context().RegisterWindow(sdl_window_id_, this);
 
-  // Center on the requested display before fullscreen so SDL resolves
-  // fullscreen against it. 1-based enumeration order; 0 = system default.
-  if (int32_t monitor_index = REXCVAR_GET(monitor); monitor_index > 0) {
-    int display_count = 0;
-    SDL_DisplayID* displays = SDL_GetDisplays(&display_count);
-    if (displays) {
-      if (monitor_index <= display_count) {
-        SDL_DisplayID display = displays[monitor_index - 1];
-        SDL_SetWindowPosition(sdl_window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
-                              SDL_WINDOWPOS_CENTERED_DISPLAY(display));
-      } else {
-        REXLOG_WARN("monitor cvar is {} but only {} display(s) present; using default",
-                    monitor_index, display_count);
-      }
-      SDL_free(displays);
+  if (display != 0) {
+    if (fill_display && !IsFullscreen()) {
+      SDL_SetWindowPosition(sdl_window_, display_bounds.x, display_bounds.y);
+    } else {
+      SDL_SetWindowPosition(sdl_window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                            SDL_WINDOWPOS_CENTERED_DISPLAY(display));
     }
   }
 
   if (IsFullscreen()) {
     // Borderless desktop fullscreen (a NULL display mode is SDL3's default).
+    SDL_SetWindowFullscreenMode(sdl_window_, nullptr);
     SDL_SetWindowFullscreen(sdl_window_, true);
   }
 #if REX_PLATFORM_MAC
@@ -297,7 +376,71 @@ void WindowSDL::ApplyNewFullscreen() {
   if (!sdl_window_) {
     return;
   }
-  SDL_SetWindowFullscreen(sdl_window_, IsFullscreen());
+  if (IsFullscreen()) {
+    SDL_SetWindowFullscreenMode(sdl_window_, nullptr);
+    SDL_SetWindowFullscreen(sdl_window_, true);
+  } else {
+    SDL_SetWindowFullscreen(sdl_window_, false);
+    const bool borderless = REXCVAR_GET(window_borderless);
+    SDL_SetWindowBordered(sdl_window_, !borderless);
+  }
+}
+
+void WindowSDL::ApplyDisplaySettings(bool fullscreen, bool borderless, uint32_t width,
+                                     uint32_t height, int32_t monitor_index) {
+  if (!sdl_window_) {
+    SetFullscreen(fullscreen);
+    return;
+  }
+  const SDL_DisplayID display = ResolveTargetDisplay(monitor_index);
+  if (fullscreen) {
+    if (IsFullscreen()) {
+      SetFullscreen(false);
+    }
+    SDL_RestoreWindow(sdl_window_);
+    if (display != 0) {
+      SDL_SetWindowPosition(sdl_window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                            SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    }
+    SetFullscreen(true);
+    return;
+  }
+
+  if (IsFullscreen()) {
+    SetFullscreen(false);
+  }
+  SDL_RestoreWindow(sdl_window_);
+  SDL_SetWindowBordered(sdl_window_, !borderless);
+
+  int top = 0, left = 0, bottom = 0, right = 0;
+  int border_h = borderless ? 0 : 16;
+  int border_v = borderless ? 0 : 40;
+  if (!borderless && SDL_GetWindowBordersSize(sdl_window_, &top, &left, &bottom, &right)) {
+    border_h = left + right;
+    border_v = top + bottom;
+  }
+
+  int target_w = 1280;
+  int target_h = 720;
+  bool fill_display = false;
+  SDL_Rect display_bounds = {0, 0, 0, 0};
+  ComputeTargetWindowGeometry(display, borderless, width, height, border_h, border_v, target_w,
+                              target_h, fill_display, display_bounds);
+  SDL_SetWindowSize(sdl_window_, target_w, target_h);
+  if (display != 0) {
+    if (fill_display) {
+      SDL_SetWindowPosition(sdl_window_, display_bounds.x, display_bounds.y);
+    } else {
+      SDL_SetWindowPosition(sdl_window_, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+                            SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    }
+  }
+  int pixel_w = 0, pixel_h = 0;
+  SDL_GetWindowSizeInPixels(sdl_window_, &pixel_w, &pixel_h);
+  if (pixel_w > 0 && pixel_h > 0) {
+    WindowDestructionReceiver destruction_receiver(this);
+    OnActualSizeUpdate(uint32_t(pixel_w), uint32_t(pixel_h), destruction_receiver);
+  }
 }
 
 void WindowSDL::ApplyNewTitle() {

@@ -45,6 +45,11 @@ REXCVAR_DEFINE_BOOL(input_vibracion, false, "Input",
 #else
 REXCVAR_DEFINE_BOOL(input_vibracion, true, "Input", "Vibracion del mando");
 #endif
+REXCVAR_DEFINE_INT32(pad_stick_deadzone, 0, "Input", "Stick deadzone (%)").range(0, 50);
+REXCVAR_DEFINE_INT32(pad_trigger_deadzone, 0, "Input", "Trigger deadzone (%)").range(0, 50);
+REXCVAR_DEFINE_INT32(pad_stick_gain, 100, "Input", "Stick sensitivity (%)").range(25, 200);
+REXCVAR_DEFINE_INT32(pad_trigger_gain, 100, "Input", "Trigger sensitivity (%)").range(25, 200);
+
 namespace rex::input {
 
 namespace {

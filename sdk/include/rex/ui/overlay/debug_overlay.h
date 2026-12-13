@@ -22,6 +22,8 @@ struct FrameStats {
   double frame_time_ms = 0;
   double fps = 0;
   uint64_t frame_count = 0;
+  double interval_ms = 0, cpu_draw_ms = 0, gpu_ms = 0;
+  uint32_t width = 0, height = 0;
 };
 
 // true while the debug overlay exists. On Switch, with it open, L+R and the right stick move it, and
@@ -61,11 +63,10 @@ class DebugOverlayDialog : public ImGuiDialog {
   float saved_x_ = 0.0f;
   float saved_y_ = 0.0f;
   double last_move_time_ = 0.0;
-#ifdef REXGLUE_ENABLE_PERF_COUNTERS
+  uint64_t last_sample_ = 0;
   static constexpr size_t kFrameHistorySize = 120;
   std::array<float, kFrameHistorySize> frame_time_history_{};
   size_t frame_history_idx_ = 0;
-#endif
 };
 
 }  // namespace rex::ui

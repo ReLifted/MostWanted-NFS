@@ -209,6 +209,11 @@ void UnregisterBind(std::string_view name) {
 }
 
 bool ProcessKeyEvent(KeyEvent& e) {
+  // Bare system keybinds (F1, F3, F4, etc.) must not fire when OS shortcut
+  // modifiers like Alt+F4 or Ctrl/Super chords are held.
+  if (e.is_alt_pressed() || e.is_ctrl_pressed() || e.is_super_pressed()) {
+    return false;
+  }
   std::lock_guard lock(g_binds_mutex);
   for (auto& entry : g_binds) {
     if (!entry.callback)

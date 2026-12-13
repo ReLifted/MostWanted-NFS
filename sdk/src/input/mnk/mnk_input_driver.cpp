@@ -549,17 +549,30 @@ void MnkInputDriver::EnqueueKeystroke(uint16_t vk_pad, bool down) {
 
 void MnkInputDriver::QueueMouseCaptureUpdate(bool should_capture) {
   mouse_capture_requested_.store(should_capture, std::memory_order_relaxed);
+  const int8_t desired = should_capture ? 1 : 0;
+  if (mouse_capture_last_queued_.load(std::memory_order_relaxed) == desired) {
+    return;
+  }
   bool already_queued = false;
   if (!mouse_capture_update_queued_.compare_exchange_strong(already_queued, true)) {
     return;
   }
-  std::lock_guard lock(state_mutex_);
-  if (!attached_window_) {
+  rex::ui::WindowedAppContext* app_ctx = nullptr;
+  {
+    std::lock_guard lock(state_mutex_);
+    if (attached_window_) {
+      app_ctx = &attached_window_->app_context();
+    }
+  }
+  if (!app_ctx) {
     mouse_capture_update_queued_.store(false, std::memory_order_relaxed);
     return;
   }
-  // Deferred, not CallInUIThread: running inline would re-enter state_mutex_.
-  attached_window_->app_context().CallInUIThreadDeferred([this] {
+  mouse_capture_last_queued_.store(desired, std::memory_order_relaxed);
+  // Call outside state_mutex_: CallInUIThreadDeferred calls SDL_PushEvent,
+  // which acquires SDL's internal event lock and must not invert lock order
+  // with UI-thread callbacks such as OnLostFocus.
+  app_ctx->CallInUIThreadDeferred([this] {
     mouse_capture_update_queued_.store(false, std::memory_order_relaxed);
     ApplyMouseCaptureFromUIThread();
   });
@@ -714,6 +727,7 @@ void MnkInputDriver::OnLostFocus(rex::ui::UISetupEvent&) {
   // Withdraw the request too, or an update queued before the focus loss grabs
   // the cursor straight back.
   mouse_capture_requested_.store(false, std::memory_order_relaxed);
+  mouse_capture_last_queued_.store(0, std::memory_order_relaxed);
   {
     std::lock_guard lock(state_mutex_);
     std::memset(key_down_, 0, sizeof(key_down_));

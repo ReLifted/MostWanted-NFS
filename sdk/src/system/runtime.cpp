@@ -30,6 +30,7 @@
 #include <rex/system/xthread.h>
 #include <rex/thread.h>
 
+REXCVAR_DEFINE_BOOL(nfsmw_mods, false, "Filesystem", "Read local data replacements from mods/");
 REXCVAR_DEFINE_STRING(game_data_root, "", "Runtime", "Override game data path");
 REXCVAR_DEFINE_STRING(user_data_root, "", "Runtime", "Override user data path");
 REXCVAR_DEFINE_STRING(update_data_root, "", "Runtime", "Override update data path");
@@ -336,6 +337,18 @@ bool Runtime::SetupVfs() {
     return false;
   }
   REXSYS_DEBUG("  Mounted {} at {}", rex::path_to_utf8(abs_game_root), mount_path);
+
+  if (REXCVAR_GET(nfsmw_mods)) {
+    const auto root = rex::filesystem::GetExecutableFolder() / "mods";
+    std::error_code ec;
+    if (std::filesystem::is_directory(root, ec)) {
+      auto mods = std::make_unique<rex::filesystem::HostPathDevice>("\\Device\\ReLiftedMods", root, true);
+      if (mods->Initialize()) {
+        file_system_->RegisterDevice(std::move(mods));
+        REXSYS_INFO("Local mod replacements enabled");
+      }
+    }
+  }
 
   // Register symbolic links for game: and D:
   file_system_->RegisterSymbolicLink("game:", mount_path);

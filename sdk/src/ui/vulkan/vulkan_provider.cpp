@@ -44,6 +44,9 @@ namespace rex {
 namespace ui {
 namespace vulkan {
 
+static std::vector<std::string> device_labels;
+const std::vector<std::string>& VulkanProvider::DeviceLabels() { return device_labels; }
+
 std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emulation,
                                                        const bool with_presentation) {
   std::unique_ptr<VulkanProvider> provider(new VulkanProvider());
@@ -93,12 +96,29 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
   REXLOG_WARN(
       "Available Vulkan physical devices (use the 'vulkan_device' "
       "configuration variable to force a specific device):");
+  device_labels.clear();
   for (size_t physical_device_index = 0; physical_device_index < physical_devices.size();
        ++physical_device_index) {
     VkPhysicalDeviceProperties physical_device_properties = {};
     ifn.vkGetPhysicalDeviceProperties(physical_devices[physical_device_index],
                                       &physical_device_properties);
     const uint32_t api = physical_device_properties.apiVersion;
+    const auto version = physical_device_properties.driverVersion;
+    const auto vendor = physical_device_properties.vendorID;
+    std::string driver;
+    if (vendor == 0x10DE) {
+      driver = std::to_string(version >> 22) + "." + std::to_string((version >> 14) & 255) +
+               "." + std::to_string((version >> 6) & 255) + "." + std::to_string(version & 63);
+    } else if (vendor == 0x8086) {
+      driver = std::to_string(version >> 14) + "." + std::to_string(version & 16383);
+    } else {
+      driver = std::to_string(VK_VERSION_MAJOR(version)) + "." + std::to_string(VK_VERSION_MINOR(version)) +
+               "." + std::to_string(VK_VERSION_PATCH(version));
+    }
+    device_labels.push_back(std::string(physical_device_properties.deviceName) + "  /  " +
+        std::to_string(device_vram_mb(physical_devices[physical_device_index])) + " MiB  /  Vulkan " +
+        std::to_string(VK_API_VERSION_MAJOR(api)) + "." + std::to_string(VK_API_VERSION_MINOR(api)) +
+        "  /  Driver " + driver);
     REXLOG_WARN("* {}: {} [{}] (Vulkan {}.{}.{}, VRAM {} MB, vendor 0x{:04X}, device 0x{:04X})",
                 physical_device_index, physical_device_properties.deviceName,
                 device_type_name(physical_device_properties.deviceType),

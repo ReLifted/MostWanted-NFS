@@ -102,6 +102,7 @@ class MnkInputDriver final : public InputDriver,
 
   // Guest thread to UI thread. The queued flag coalesces the posts.
   std::atomic<bool> mouse_capture_requested_{false};
+  std::atomic<int8_t> mouse_capture_last_queued_{-1};
   std::atomic<bool> mouse_capture_update_queued_{false};
 
   std::atomic<bool> has_focus_{true};

@@ -32,6 +32,8 @@
 #include <rex/platform.h>
 #include <SDL3/SDL.h>
 
+REXCVAR_DEFINE_INT32(audio_volume, 100, "Audio", "Master volume (%)").range(0, 100);
+REXCVAR_DEFINE_STRING(audio_output, "", "Audio", "SDL playback device name (empty follows Windows)");
 REXCVAR_DEFINE_BOOL(audio_mute, false, "Audio", "Mute audio output");
 REXCVAR_DEFINE_INT32(audio_sdl_rafaga_tramas, 0, "Audio",
                      "Diagnostico: el driver SDL saca las tramas del juego de N en N, con N "
@@ -258,8 +260,26 @@ bool SDLAudioDriver::Initialize() {
   desired_spec.format = SDL_AUDIO_F32LE;
   desired_spec.channels = frame_channels_;
   sdl_device_channels_ = frame_channels_;
-  sdl_stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_spec,
-                                          SDLCallback, this);
+  SDL_AudioDeviceID output = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+  const auto preferred = REXCVAR_GET(audio_output);
+  if (!preferred.empty()) {
+    int count = 0;
+    auto* devices = SDL_GetAudioPlaybackDevices(&count);
+    for (int i = 0; devices && i < count; ++i) {
+      const char* name = SDL_GetAudioDeviceName(devices[i]);
+      if (name && preferred == name) {
+        output = devices[i];
+        break;
+      }
+    }
+    SDL_free(devices);
+  }
+  sdl_stream_ = SDL_OpenAudioDeviceStream(output, &desired_spec, SDLCallback, this);
+  if (!sdl_stream_ && output != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) {
+    REXAPU_WARN("Playback device unavailable, using default: {}", SDL_GetError());
+    output = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+    sdl_stream_ = SDL_OpenAudioDeviceStream(output, &desired_spec, SDLCallback, this);
+  }
   if (!sdl_stream_) {
     REXAPU_ERROR("SDL_OpenAudioDeviceStream() failed: {}", SDL_GetError());
     return false;
@@ -286,8 +306,7 @@ bool SDLAudioDriver::Initialize() {
     sdl_stream_ = nullptr;
     desired_spec.channels = 2;
     sdl_device_channels_ = 2;
-    sdl_stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &desired_spec,
-                                            SDLCallback, this);
+    sdl_stream_ = SDL_OpenAudioDeviceStream(output, &desired_spec, SDLCallback, this);
     if (!sdl_stream_) {
       REXAPU_ERROR("SDL_OpenAudioDeviceStream() stereo fallback failed: {}", SDL_GetError());
       return false;
@@ -307,6 +326,7 @@ bool SDLAudioDriver::Initialize() {
               device_name ? device_name : "?", obtained_spec.channels, obtained_spec.freq,
               static_cast<uint32_t>(obtained_spec.format), static_cast<int>(sdl_device_channels_));
 
+  SDL_SetAudioStreamGain(sdl_stream_, REXCVAR_GET(audio_volume) / 100.0f);
   if (!SDL_ResumeAudioDevice(sdl_device)) {
     REXAPU_ERROR("SDL_ResumeAudioDevice() failed: {}", SDL_GetError());
     return false;

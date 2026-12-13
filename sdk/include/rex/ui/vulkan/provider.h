@@ -11,6 +11,8 @@
  */
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <rex/ui/graphics_provider.h>
 #include <rex/ui/vulkan/device.h>
@@ -23,6 +25,7 @@ namespace vulkan {
 
 class VulkanProvider : public GraphicsProvider {
  public:
+  static const std::vector<std::string>& DeviceLabels();
   static std::unique_ptr<VulkanProvider> Create(bool with_gpu_emulation, bool with_presentation);
 
   VulkanInstance* vulkan_instance() const { return vulkan_instance_.get(); }

@@ -9,6 +9,7 @@
  * @modified    Sanjay Govind, 2026 - Adapted for ReXGlue runtime
  */
 
+#include "../pad_response.h"
 #include <array>
 #include <filesystem>
 
@@ -223,6 +224,7 @@ X_RESULT XinputInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state
   out_state->gamepad.thumb_ly = native_state.state.Gamepad.sThumbLY;
   out_state->gamepad.thumb_rx = native_state.state.Gamepad.sThumbRX;
   out_state->gamepad.thumb_ry = native_state.state.Gamepad.sThumbRY;
+  ApplyPadResponse(out_state->gamepad);
 
   return result;
 }

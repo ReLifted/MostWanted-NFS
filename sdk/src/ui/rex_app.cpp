@@ -405,7 +405,7 @@ bool ReXApp::SetupPresentation() {
     window_->SetFullscreen(true);
   }
   rex::cvar::RegisterChangeCallback("fullscreen", [this](std::string_view, std::string_view value) {
-    if (window_) {
+    if (window_ && runtime_) {
       window_->SetFullscreen(rex::string::from_string<bool>(value, false));
     }
   });
@@ -557,6 +557,13 @@ std::function<void(PathConfig)> ReXApp::MakeResumeCallback() {
 }
 
 void ReXApp::OnKeyDown(ui::KeyEvent& e) {
+  if (runtime_ && window_ && !e.prev_state() && e.is_alt_pressed() && !e.is_ctrl_pressed() &&
+      !e.is_super_pressed() && e.virtual_key() == ui::VirtualKey::kReturn) {
+    const bool next = !window_->IsFullscreen();
+    rex::cvar::SetFlagByName("fullscreen", next ? "true" : "false");
+    e.set_handled(true);
+    return;
+  }
   rex::ui::ProcessKeyEvent(e);
 }
 

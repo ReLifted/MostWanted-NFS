@@ -194,6 +194,7 @@ void SDLWindowedAppContext::ProcessEvent(SDL_Event& event) {
 }
 
 bool SDLCALL SDLWindowedAppContext::WatchEvent(void* userdata, SDL_Event* event) {
+#if REX_PLATFORM_MAC
   auto* context = static_cast<SDLWindowedAppContext*>(userdata);
   if (event->type == SDL_EVENT_QUIT && SDL_IsMainThread() && context->IsInUIThread()) {
     // Cocoa stops making Metal drawables available as part of its termination
@@ -202,6 +203,15 @@ bool SDLCALL SDLWindowedAppContext::WatchEvent(void* userdata, SDL_Event* event)
     ++context->synchronously_handled_quit_events_;
     context->ProcessQuitRequest();
   }
+#else
+  // On Windows/Linux, SDL invokes event watches while holding its internal
+  // event-watch lock. Running close/focus callbacks synchronously inside
+  // WatchEvent can AB-BA deadlock with background threads calling SDL_PushEvent
+  // (e.g. CallInUIThreadDeferred). Let RunMainMessageLoop handle quit events
+  // outside the lock instead.
+  (void)userdata;
+  (void)event;
+#endif
   return true;
 }
 
