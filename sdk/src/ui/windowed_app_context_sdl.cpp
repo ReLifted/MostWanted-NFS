@@ -115,21 +115,21 @@ void SDLWindowedAppContext::ProcessEvent(SDL_Event& event) {
     return;
   }
   if (event.type == paint_event_type_) {
-    // Cocoa may enqueue its quit request behind an already queued paint. Once
-    // termination has been requested, CAMetalLayer may stop supplying
-    // drawables, so entering the paint first can block forever in
-    // -[CAMetalLayer nextDrawable] and prevent the quit event from being
-    // processed. Give an already queued quit request priority over rendering.
     // Pump explicitly because a continuous stream of custom paint events can
-    // otherwise keep SDL_WaitEvent from returning to Cocoa to collect the
-    // application-menu quit request.
+    // otherwise keep SDL_WaitEvent from collecting OS input/close events. Drain
+    // pending non-paint events first so input and close requests never starve
+    // behind continuous UI repaints, and coalesce duplicate paint events.
     SDL_PumpEvents();
-    SDL_Event quit_event{};
-    if (SDL_PeepEvents(&quit_event, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0) {
-      ProcessEvent(quit_event);
-      if (HasQuitFromUIThread()) {
-        return;
+    SDL_Event pending{};
+    while (!HasQuitFromUIThread() &&
+           SDL_PeepEvents(&pending, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
+      if (pending.type == paint_event_type_) {
+        continue;
       }
+      ProcessEvent(pending);
+    }
+    if (HasQuitFromUIThread()) {
+      return;
     }
     if (WindowSDL* window = GetWindow(event.user.windowID)) {
       window->HandlePaintEvent();

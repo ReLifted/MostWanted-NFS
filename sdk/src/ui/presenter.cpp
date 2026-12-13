@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <utility>
 
 #include <rex/assert.h>
@@ -2003,7 +2004,12 @@ void Presenter::WaitForUITickFromUIThread() {
           std::min(last_vblank_before_wait + uint64_t(1), dxgi_ui_tick_last_vblank_);
       return;
     }
-    dxgi_ui_tick_signal_condition_.wait(dxgi_ui_tick_lock);
+    // Bound the wait so a stalled DXGI WaitForVBlank (e.g. monitor sleep, UAC,
+    // or overlay hooks) never blocks the Win32 UI thread into "Not Responding".
+    if (dxgi_ui_tick_signal_condition_.wait_for(dxgi_ui_tick_lock, std::chrono::milliseconds(50)) ==
+        std::cv_status::timeout) {
+      return;
+    }
   }
 #endif  // XE_PLATFORM
 }
