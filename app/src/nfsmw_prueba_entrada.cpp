@@ -354,6 +354,17 @@ uint32_t Leer32(const uint8_t* base, uint32_t direccion) {
 
 constexpr uint32_t kEstadoJuego = 0x82A39AD8;
 constexpr uint32_t kEstadoCarrera = 6;
+// cFEng::mInstance (.data, +0x00 across PAL-ES and PAL-EU) -> [0] FEPackageManager*
+// -> [16680] active control-list head (node +4 = next, +20 = controlMask, +28 = FEPackage*, pkg +12 = filename).
+constexpr uint32_t kCFEngInstancia = 0x82A2C5C4;
+constexpr uint32_t kOffListaPaquetes = 224;   // FEPackageManager::mPackageList head (pkg +4 = next, +12 = name, +28 = priority < 100 -> screen)
+constexpr uint32_t kOffPaqueteSiguiente = 4;
+constexpr uint32_t kOffPaqueteNombre = 12;
+constexpr uint32_t kOffPaquetePrioridad = 28;
+constexpr uint32_t kOffListaControl = 16680;  // Pending/queued screen push list
+constexpr uint32_t kOffNodoSiguiente = 4;
+constexpr uint32_t kOffNodoMascara = 20;
+constexpr uint32_t kOffNodoPaquete = 28;
 // Only from the game's main thread.
 bool g_en_carrera = false;
 Reloj::time_point g_inicio_carrera;
@@ -773,11 +784,109 @@ bool Pilotar(PPCContext& ctx, uint8_t* base, double segundos, const EstadoCoche&
 
 }  // namespace
 
-void ActualizarContextoEntrada(const uint8_t* base) {
-  const bool en_carrera = Leer32(base, kEstadoJuego) == kEstadoCarrera;
-  rex::input::mnk::SetInputContext(
-      en_carrera ? rex::input::mnk::InputContext::kDriving
-                 : rex::input::mnk::InputContext::kMenu);
+bool EsNombreHudNoModal(const char* nombre) {
+  if (!nombre || !nombre[0]) return false;
+  // Base driving HUD packages do not pause/block gameplay; modal overlays
+  // (Pause*, SMS*, WorldMap*, Blacklist*, PostRace*, Dialog*, etc.) do.
+  auto EmpiezaConCI = [](const char* s, const char* pref) {
+    while (*pref) {
+      unsigned char a = static_cast<unsigned char>(*s++);
+      unsigned char b = static_cast<unsigned char>(*pref++);
+      if (a >= 'A' && a <= 'Z') a = static_cast<unsigned char>(a - 'A' + 'a');
+      if (b >= 'A' && b <= 'Z') b = static_cast<unsigned char>(b - 'A' + 'a');
+      if (a != b) return false;
+    }
+    return true;
+  };
+  return EmpiezaConCI(nombre, "hud_") || EmpiezaConCI(nombre, "ingamehud") ||
+         EmpiezaConCI(nombre, "rearview");
+}
+
+bool LegibleUI(uint8_t* base, uint32_t direccion, uint32_t tamano) {
+  if (tamano == 0 || direccion < 0x00010000u || uint64_t(direccion) + tamano > 0xE0000000ull) {
+    return false;
+  }
+  size_t largo = tamano;
+  rex::memory::PageAccess acceso = rex::memory::PageAccess::kNoAccess;
+  return rex::memory::QueryProtect(base + direccion, largo, acceso) &&
+         (uint32_t(acceso) & uint32_t(rex::memory::PageAccess::kReadOnly)) != 0;
+}
+
+std::string LeerNombrePaquete(uint8_t* base, uint32_t paquete) {
+  if (!LegibleUI(base, paquete + kOffPaqueteNombre, 4)) return {};
+  const uint32_t dir_nombre = Leer32(base, paquete + kOffPaqueteNombre);
+  if (dir_nombre == 0 || !LegibleUI(base, dir_nombre, 1)) return {};
+  char buf[64] = {};
+  for (size_t i = 0; i + 1 < sizeof(buf); ++i) {
+    if (!LegibleUI(base, dir_nombre + uint32_t(i), 1)) break;
+    char c = static_cast<char>(base[dir_nombre + i]);
+    if (c == '\0') break;
+    buf[i] = c;
+  }
+  return buf;
+}
+
+// Returns true when any interactive FEPackage screen is active in FEPackageManager
+// (mPackageList entry with priority < 100, matching FEPackageManager::GetNumScreens
+// sub_822FFF38, or pending control-list entry): Pause menu, Pause submenus,
+// Cingular SMS, World Map, Blacklist, Post-Race, and confirmation dialogs.
+bool TieneOverlayInteractivo(uint8_t* base, std::string* nombre_activo = nullptr) {
+  if (!LegibleUI(base, kCFEngInstancia, 4)) return false;
+  const uint32_t feng = Leer32(base, kCFEngInstancia);
+  if (!LegibleUI(base, feng, 4)) return false;
+  const uint32_t mgr = Leer32(base, feng);
+  if (LegibleUI(base, mgr + kOffListaPaquetes, 4)) {
+    uint32_t pkg = Leer32(base, mgr + kOffListaPaquetes);
+    for (int pasos = 0; pkg != 0 && pasos < 64; ++pasos) {
+      if (!LegibleUI(base, pkg, 32)) break;
+      const uint32_t siguiente = Leer32(base, pkg + kOffPaqueteSiguiente);
+      const int32_t prioridad = static_cast<int32_t>(Leer32(base, pkg + kOffPaquetePrioridad));
+      if (prioridad < 100) {
+        std::string nombre = LeerNombrePaquete(base, pkg);
+        if (!EsNombreHudNoModal(nombre.c_str())) {
+          if (nombre_activo) *nombre_activo = std::move(nombre);
+          return true;
+        }
+      }
+      pkg = siguiente;
+    }
+  }
+  if (!LegibleUI(base, mgr + kOffListaControl, 4)) return false;
+  uint32_t nodo = Leer32(base, mgr + kOffListaControl);
+  for (int pasos = 0; nodo != 0 && pasos < 32; ++pasos) {
+    if (!LegibleUI(base, nodo, 32)) break;
+    const uint32_t siguiente = Leer32(base, nodo + kOffNodoSiguiente);
+    const uint32_t mascara = Leer32(base, nodo + kOffNodoMascara);
+    const uint32_t paquete = Leer32(base, nodo + kOffNodoPaquete);
+    if ((mascara & 1u) != 0 && paquete != 0) {
+      std::string nombre = LeerNombrePaquete(base, paquete);
+      if (!EsNombreHudNoModal(nombre.c_str())) {
+        if (nombre_activo) *nombre_activo = std::move(nombre);
+        return true;
+      }
+    }
+    nodo = siguiente;
+  }
+  return false;
+}
+
+void ActualizarContextoEntrada(uint8_t* base) {
+  const uint32_t estado = Leer32(base, kEstadoJuego);
+  const bool en_carrera = estado == kEstadoCarrera;
+  std::string overlay;
+  const bool modal_activo = en_carrera && TieneOverlayInteractivo(base, &overlay);
+  const auto contexto = (en_carrera && !modal_activo) ? rex::input::mnk::InputContext::kDriving
+                                                      : rex::input::mnk::InputContext::kMenu;
+  static int s_ultimo_contexto = -1;
+  static uint32_t s_ultimo_estado = 0xFFFFFFFFu;
+  if (static_cast<int>(contexto) != s_ultimo_contexto || estado != s_ultimo_estado) {
+    s_ultimo_contexto = static_cast<int>(contexto);
+    s_ultimo_estado = estado;
+    REXLOG_INFO("[entrada] contexto={} (estado={}, overlay='{}')",
+                contexto == rex::input::mnk::InputContext::kDriving ? "conduccion" : "menu",
+                estado, overlay);
+  }
+  rex::input::mnk::SetInputContext(contexto);
 }
 
 // Once per race, nfsmw_prueba_ia_conduce_retraso_s after entering the race state (after the intro and the
