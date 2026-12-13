@@ -1,10 +1,13 @@
 param(
-    [string]$RepoRoot = 'D:\ReLifted\MostWanted-recomp',
+    [string]$RepoRoot = '',
     [string]$OutputDir = 'D:\ReLifted\MostWanted-local\build\public-release',
     [string]$Version = '0.7.0-m7'
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $RepoRoot) {
+    $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+}
 $env:TEMP = 'D:\ReLifted\MostWanted-local\tmp'
 $env:TMP  = $env:TEMP
 
