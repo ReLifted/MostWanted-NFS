@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+exec python -B -X utf8 "$REPO_ROOT/tools/relifted/check_repo_hygiene.py" --push-refs --repo "$REPO_ROOT"
