@@ -6,11 +6,11 @@ ReLifted runs offline. It has no accounts, telemetry, payment system or update s
 
 ## Getting started
 
-### Windows 1-click installer or portable build (recommended — no build required)
+### Windows portable build (recommended — no build required)
 
-1. Download **`MostWanted-ReLifted-0.1.0-Setup.exe`** (1-click installer) or **`MostWanted-ReLifted-0.1.0-Windows-x64.zip`** (portable folder) from [Releases](https://github.com/ReLifted/MostWanted-recomp/releases/latest).
-2. Run the installer (installs into `%LOCALAPPDATA%\Most Wanted ReLifted` by default — no administrator rights or compiler required, and preserves existing saves/settings when updating), or extract the portable folder and open **`Most Wanted ReLifted.exe`**.
-3. In the launcher, select your own Xbox 360 PAL Europe `.iso` (or extracted folder containing `default.xex`), and press **Play**. ReLifted reads your disc image directly and generates the local shader library on first use.
+1. Download **`MostWanted-ReLifted-0.1.0-Windows-x64.zip`** from [Releases](https://github.com/ReLifted/MostWanted-recomp/releases/latest).
+2. Extract the folder anywhere (keep **`Most Wanted ReLifted.exe`** next to its `data\` folder — no installation, administrator rights, or compiler required).
+3. Open **`Most Wanted ReLifted.exe`**, select your own Xbox 360 PAL Europe `.iso` (or extracted folder containing `default.xex`), and press **Play**. ReLifted reads your disc image directly and generates the local shader library on first use.
 
 ### Building from source (optional)
 
