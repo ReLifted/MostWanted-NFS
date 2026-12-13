@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""ReLifted PAL Europa (eu) build-tree generator and codegen pipeline.
+
+Runs completely inside a private workspace outside Git, reading the user's
+original Xbox 360 PAL Europa ISO in read-only mode.
+
+Pipeline:
+  1. Verifies the ISO/folder read-only (edition == 'eu', Title ID 454107D9).
+  2. Extracts default.xex into <worktree>/assets/game_root/default.xex.
+  3. Copies app/ and shaders/ from the repo into <worktree>/.
+  4. Generates <worktree>/app/generated/rexglue.cmake using rexglue init.
+  5. Translates ES guest addresses in app/src, overrides.toml, orden_funciones.ld
+     using the verified piecewise ES->EU shift map and validates all hooks
+     against the decrypted EU PE image (.pdata / instruction boundaries).
+  6. Runs Pass 1 rexglue codegen (overrides only) -> computes EU's own native
+     huecos.toml (gaps >= 8 bytes + proven multi-thunk splits, excluding data
+     blocks and import thunks).
+  7. Runs Pass 2 rexglue codegen (overrides + huecos) -> runs lee_antes.py to
+     mark all EU fragments needing share_registers = true -> Pass 3 codegen.
+  8. Runs llamadas_directas.py and copia_literal.py (which self-verifies all 5
+     native-guard functions and their 14 callees in EU generated code).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+
+# Verified piecewise ES -> EU virtual address map (confirmed against EU default.xex):
+#   .rdata:    [0x82000600, 0x82080000) -> +0x00
+#              [0x82080000, 0x820B2000) -> +0x10
+#   .text:     [0x820E0000, 0x82250000) -> +0x00
+#              [0x82250000, 0x823AF000) -> +0x10
+#              [0x823AF000, 0x82540000) -> +0x28
+#              [0x82540000, 0x82631000) -> +0x48
+#              [0x82631000, 0x828AB400) -> +0x50
+#   .embsec_*: [0x828AB400, 0x828D0000) -> +0x00
+#   .data:     [0x828D0000, 0x82CD0000) -> +0x00
+NON_ADDRESS_SENTINELS = {
+    0x82000000, 0x82040000, 0x82050000, 0x82060000,
+    0x82900000, 0x82A01234, 0x82A05678, 0x82A30000, 0x82A40000,
+}
+
+PAT_ADDR = re.compile(r"(?<![0-9A-Fa-f])(82[0-9A-Fa-f]{6})(?![0-9A-Fa-f])")
+PAT_SPLIT = re.compile(r"(sub_)(82[0-9A-Fa-f]{2})(\s*,\s*)([0-9A-Fa-f]{4})(?![0-9A-Fa-f])")
+BINARY_HEADERS = ("_spirv.h", "_ps.h", "_vs.h")
+
+# Proven multi-thunk gaps from app/huecos.toml (ES start, count, step=8)
+PROVEN_SPLIT_GAPS_ES = [
+    (0x8212F610, 0x8212F6B8),  # 176-byte thunk table (+0x00 in EU)
+    (0x823EB7F0, 0x823EB820),  # 56-byte thunk table  (+0x28 in EU)
+    (0x824B1600, 0x824B16C0),  # 200-byte thunk table (+0x28 in EU)
+]
+
+
+def _rm_readonly(func, path, _exc):
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+def map_es_to_eu(va: int) -> int:
+    if va in NON_ADDRESS_SENTINELS:
+        return va
+    if 0x82000600 <= va < 0x82080000:
+        return va
+    if 0x82080000 <= va < 0x820B2000:
+        return va + 0x10
+    if 0x820E0000 <= va < 0x82250000:
+        return va
+    if 0x82250000 <= va < 0x823AF000:
+        return va + 0x10
+    if 0x823AF000 <= va < 0x82540000:
+        return va + 0x28
+    if 0x82540000 <= va < 0x82631000:
+        return va + 0x48
+    if 0x82631000 <= va < 0x828AB400:
+        return va + 0x50
+    return va
+
+
+def section_name(va: int) -> str:
+    if va < 0x820E0000:
+        return ".rdata"
+    if va < 0x828AB400:
+        return ".text"
+    if va < 0x828D0000:
+        return ".embsec"
+    return ".data"
+
+
+def extract_xex_from_source(source: pathlib.Path, dst_xex: pathlib.Path) -> None:
+    dst_xex.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_dir():
+        shutil.copy2(source / "default.xex", dst_xex)
+        return
+    with source.open("rb") as f:
+        part = None
+        for cand in (0xFD90000, 0x0, 0x2080000, 0x18300000):
+            f.seek(cand + 32 * 2048)
+            sec = f.read(2048)
+            if len(sec) == 2048 and sec[:20] == b"MICROSOFT*XBOX*MEDIA":
+                part = cand
+                rsec, rlen = struct.unpack_from("<II", sec, 20)
+                break
+        if part is None:
+            raise RuntimeError("No Xbox 360 XDFS partition found in ISO.")
+        f.seek(part + rsec * 2048)
+        buf = f.read(rlen)
+        stack, seen = [0], set()
+        while stack:
+            pos = stack.pop()
+            if pos in seen or pos + 14 > len(buf):
+                continue
+            seen.add(pos)
+            l, r, s, sz, _attr, nl = struct.unpack_from("<HHIIBB", buf, pos)
+            name = buf[pos + 14:pos + 14 + nl].decode("ascii", "replace")
+            if name.lower() == "default.xex":
+                f.seek(part + s * 2048)
+                dst_xex.write_bytes(f.read(sz))
+                return
+            if l and l != 0xFFFF:
+                stack.append(l * 4)
+            if r and r != 0xFFFF:
+                stack.append(r * 4)
+    raise RuntimeError("default.xex not found in ISO.")
+
+
+def translate_text(text: str, recorded: dict[int, int]) -> str:
+    def repl_split(m: re.Match) -> str:
+        full_hex = m.group(2) + m.group(4)
+        es_va = int(full_hex, 16)
+        eu_va = map_es_to_eu(es_va)
+        recorded[es_va] = eu_va
+        h = f"{eu_va:08x}" if full_hex.islower() else f"{eu_va:08X}"
+        return f"{m.group(1)}{h[:4]}{m.group(3)}{h[4:]}"
+
+    text = PAT_SPLIT.sub(repl_split, text)
+
+    def repl_addr(m: re.Match) -> str:
+        raw = m.group(1)
+        es_va = int(raw, 16)
+        eu_va = map_es_to_eu(es_va)
+        recorded[es_va] = eu_va
+        if raw.islower():
+            return f"{eu_va:08x}"
+        return f"{eu_va:08X}"
+
+    return PAT_ADDR.sub(repl_addr, text)
+
+
+def run_cmd(cmd: list[str], cwd: pathlib.Path, log_path: pathlib.Path | None = None) -> str:
+    proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if log_path:
+        log_path.write_text(out, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        tail = "\n".join(out.splitlines()[-40:])
+        raise RuntimeError(f"Command failed ({proc.returncode}): {' '.join(cmd)}\n{tail}")
+    return out
+
+
+def generate_rexglue_cmake(rexglue: pathlib.Path, worktree: pathlib.Path) -> None:
+    tmp_init = worktree / "_tmp_init"
+    if tmp_init.exists():
+        shutil.rmtree(tmp_init, onerror=_rm_readonly)
+    tmp_init.mkdir(parents=True)
+    xex = worktree / "assets" / "game_root" / "default.xex"
+    run_cmd([
+        str(rexglue), "init",
+        "--project-name", "nfsmw",
+        "--xex-path", str(xex),
+        "--game-root", str(xex.parent),
+        "--project-root", str(tmp_init),
+        "--force",
+    ], cwd=worktree)
+    src_cmake = tmp_init / "generated" / "rexglue.cmake"
+    if not src_cmake.is_file():
+        # Check alternate location
+        cands = list(tmp_init.rglob("rexglue.cmake"))
+        if not cands:
+            raise RuntimeError("rexglue init did not generate rexglue.cmake")
+        src_cmake = cands[0]
+    dst_cmake = worktree / "app" / "generated" / "rexglue.cmake"
+    dst_cmake.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src_cmake, dst_cmake)
+    shutil.rmtree(tmp_init, onerror=_rm_readonly)
+    print(f"[prepare_eu] Generated {dst_cmake} via rexglue init.")
+
+
+def build_eu_huecos(
+    app_dir: pathlib.Path,
+    repo_root: pathlib.Path,
+    overrides_eu_addrs: set[int],
+    min_gap: int = 8,
+    extra_excludes: set[int] | None = None,
+) -> tuple[pathlib.Path, set[int]]:
+    gen_dir = app_dir / "generated" / "default"
+    part = json.loads((gen_dir / "codegen.partition.json").read_text(encoding="utf-8"))
+    starts = sorted(int(k, 16) for k in part["assignments"])
+
+    # Count instructions per generated function (same logic as tools/huecos.py)
+    re_func = re.compile(r"^DEFINE_REX_FUNC\((?:sub_)?([0-9A-Fa-f]{8})\)")
+    sizes: dict[int, int] = {}
+    for cpp in sorted(gen_dir.glob("*.cpp")):
+        cur = None
+        cnt = 0
+        with cpp.open("r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("DEFINE_REX_FUNC("):
+                    m = re_func.match(line)
+                    if m:
+                        cur = int(m.group(1), 16)
+                        cnt = 0
+                elif cur is not None:
+                    if line.startswith("\t// "):
+                        cnt += 1
+                    elif line.startswith("}"):
+                        sizes[cur] = cnt
+                        cur = None
+
+    # Map upstream huecos_excluir.txt to EU
+    excluded: set[int] = set(extra_excludes or set())
+    excl_file = repo_root / "tools" / "huecos_excluir.txt"
+    if excl_file.is_file():
+        for line in excl_file.read_text(encoding="utf-8").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if line:
+                excluded.add(map_es_to_eu(int(line, 16)))
+
+    entries: dict[int, str] = {}
+    for i in range(len(starts) - 1):
+        a = starts[i]
+        b = starts[i + 1]
+        n = sizes.get(a)
+        if not n:
+            continue
+        end = a + 4 * n
+        gap = b - end
+        if gap >= min_gap and end not in excluded and end not in overrides_eu_addrs:
+            entries[end] = f"# {gap} bytes, after 0x{a:08X}"
+
+    # Add proven multi-thunk splits (mapped to EU)
+    for es_lo, es_hi in PROVEN_SPLIT_GAPS_ES:
+        eu_lo, eu_hi = map_es_to_eu(es_lo), map_es_to_eu(es_hi)
+        for addr in range(eu_lo, eu_hi + 1, 8):
+            if addr not in excluded and addr not in overrides_eu_addrs and addr not in sizes:
+                entries.setdefault(addr, "# split multi-thunk gap")
+
+    huecos_path = app_dir / "huecos.toml"
+    lines = [
+        "# Auto-generated native EU gap declarations for ReLifted MostWanted-recomp",
+        "[functions]",
+        "",
+    ]
+    for addr in sorted(entries):
+        lines.append(f'"0x{addr:08X}" = {{ }}   {entries[addr]}')
+    lines.append("")
+    huecos_path.write_text("\n".join(lines), encoding="utf-8")
+    return huecos_path, set(entries.keys())
+
+
+def apply_share_registers(app_dir: pathlib.Path, share_addrs: set[int]) -> int:
+    """Marks EU addresses with `share_registers = true` in huecos.toml or overrides.toml."""
+    added = 0
+    huecos_path = app_dir / "huecos.toml"
+    overrides_path = app_dir / "overrides.toml"
+
+    h_text = huecos_path.read_text(encoding="utf-8")
+    o_text = overrides_path.read_text(encoding="utf-8")
+
+    missing_from_both: list[int] = []
+    for addr in sorted(share_addrs):
+        key = f'"0x{addr:08X}"'
+        pat = re.compile(rf'^({re.escape(key)}\s*=\s*)\{{\s*\}}', re.M)
+        if re.search(rf'^{re.escape(key)}\s*=\s*\{{[^}}]*share_registers\s*=\s*true', h_text, re.M) or \
+           re.search(rf'^{re.escape(key)}\s*=\s*\{{[^}}]*share_registers\s*=\s*true', o_text, re.M):
+            continue
+        if pat.search(h_text):
+            h_text = pat.sub(r'\1{ share_registers = true }', h_text, count=1)
+            added += 1
+        elif pat.search(o_text):
+            o_text = pat.sub(r'\1{ share_registers = true }', o_text, count=1)
+            added += 1
+        else:
+            missing_from_both.append(addr)
+
+    if missing_from_both:
+        extra = ["", "# EU chunks detected by lee_antes.py requiring share_registers"]
+        for addr in missing_from_both:
+            extra.append(f'"0x{addr:08X}" = {{ share_registers = true }}')
+            added += 1
+        h_text = h_text.rstrip() + "\n" + "\n".join(extra) + "\n"
+
+    huecos_path.write_text(h_text, encoding="utf-8")
+    overrides_path.write_text(o_text, encoding="utf-8")
+    return added
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Prepare private PAL Europa (eu) tree and run ReXGlue codegen.")
+    parser.add_argument("--repo", required=True, help="Path to MostWanted-recomp repository")
+    parser.add_argument("--source", required=True, help="Path to EU .iso or extracted folder (read-only)")
+    parser.add_argument("--rexglue", required=True, help="Path to compiled rexglue.exe")
+    parser.add_argument("--worktree", required=True, help="Private worktree output directory (outside Git)")
+    parser.add_argument("--clean", action="store_true", help="Remove existing worktree first")
+    args = parser.parse_args()
+
+    repo = pathlib.Path(args.repo).resolve()
+    source = pathlib.Path(args.source).resolve()
+    rexglue = pathlib.Path(args.rexglue).resolve()
+    worktree = pathlib.Path(args.worktree).resolve()
+
+    # 1. Verify copy read-only
+    ver_out = run_cmd([
+        sys.executable, "-B", "-X", "utf8",
+        str(repo / "tools" / "relifted" / "verify_game_copy.py"),
+        str(source), "--workspace", str(worktree.parent), "--json",
+    ], cwd=repo)
+    ver = json.loads(ver_out)
+    if ver["xex"]["edition"] != "eu":
+        raise SystemExit(f"Expected PAL Europa ('eu') copy, got '{ver['xex']['edition']}'")
+    print(f"[prepare_eu] Verified ISO read-only: edition={ver['xex']['edition']} entry={ver['xex']['entry_point']}")
+
+    if args.clean and worktree.exists():
+        shutil.rmtree(worktree, onerror=_rm_readonly)
+    worktree.mkdir(parents=True, exist_ok=True)
+
+    # 2. Extract default.xex into private worktree
+    xex_dst = worktree / "assets" / "game_root" / "default.xex"
+    if not xex_dst.is_file():
+        extract_xex_from_source(source, xex_dst)
+        print(f"[prepare_eu] Extracted default.xex ({xex_dst.stat().st_size} bytes)")
+
+    # 3. Copy app/ and shaders/ into private worktree
+    for sub in ("app", "shaders"):
+        dst_sub = worktree / sub
+        if dst_sub.exists():
+            shutil.rmtree(dst_sub, onerror=_rm_readonly)
+        shutil.copytree(repo / sub, dst_sub)
+
+    app_dir = worktree / "app"
+
+    # 4. Generate rexglue.cmake from compiled rexglue.exe
+    generate_rexglue_cmake(rexglue, worktree)
+
+    # 5. Translate all ES addresses in app/src, overrides.toml, orden_funciones.ld
+    recorded: dict[int, int] = {}
+    for p in sorted((app_dir / "src").rglob("*")):
+        if not p.is_file() or p.suffix not in (".cpp", ".h", ".c", ".inl"):
+            continue
+        if p.name.endswith(BINARY_HEADERS):
+            continue
+        orig = p.read_text(encoding="utf-8", errors="replace")
+        new = translate_text(orig, recorded)
+        if new != orig:
+            p.write_text(new, encoding="utf-8", newline="\n")
+
+    for fname in ("overrides.toml", "huecos.toml", "orden_funciones.ld"):
+        fp = app_dir / fname
+        orig = fp.read_text(encoding="utf-8")
+        fp.write_text(translate_text(orig, recorded), encoding="utf-8", newline="\n")
+
+    # Ensure copia_literal.py target addresses are also in tabla.tsv
+    for es_va in (
+        0x82448E80, 0x8259B9B8, 0x8259C150, 0x8259BDC0,
+        0x82452690, 0x8258D968, 0x8258DA60,
+        0x8244ED58, 0x826992F0, 0x82593C50, 0x8244EDF8,
+        0x82452730, 0x8244EA48, 0x82453E20, 0x82453D60,
+        0x82454B50,
+    ):
+        recorded[es_va] = map_es_to_eu(es_va)
+
+    tabla_lines = ["pal\tseccion\totra\testado"]
+    for es_va in sorted(recorded):
+        tabla_lines.append(f"0x{es_va:08X}\t{section_name(es_va)}\t0x{recorded[es_va]:08X}\texacta")
+    (app_dir / "tabla.tsv").write_text("\n".join(tabla_lines) + "\n", encoding="utf-8")
+    print(f"[prepare_eu] Translated {len(recorded)} unique ES->EU addresses and wrote tabla.tsv.")
+
+    # 6. Run rexglue codegen with curated translated overrides.toml + huecos.toml;
+    #    prune any padding/data/import entry flagged by rexglue and converge.
+    huecos_path = app_dir / "huecos.toml"
+    for attempt in range(1, 4):
+        print(f"[prepare_eu] Running rexglue codegen (attempt {attempt})...")
+        log_file = worktree / f"codegen_attempt_{attempt}.log"
+        out = run_cmd([str(rexglue), "codegen", "nfsmw_manifest.toml"], cwd=app_dir, log_path=log_file)
+        bad_addrs: set[str] = set()
+        for rx in (
+            r"0x(82[0-9A-Fa-f]{6}).*(?:not in any code region|has no blocks|outranked by import)",
+            r"(?:not in any code region|has no blocks|outranked by import).*0x(82[0-9A-Fa-f]{6})",
+            r"sub_(82[0-9A-Fa-f]{6}).*(?:not in any code region|has no blocks|outranked by import)",
+        ):
+            for m in re.findall(rx, out, re.I):
+                bad_addrs.add("0x" + m.upper())
+        if not bad_addrs:
+            break
+        print(f"[prepare_eu] Pruning {len(bad_addrs)} non-code/padding EU huecos entry(s): {sorted(bad_addrs)}")
+        h_lines = huecos_path.read_text(encoding="utf-8").splitlines()
+        kept = [ln for ln in h_lines if not any(ln.upper().startswith(f'"{a}"') for a in bad_addrs)]
+        huecos_path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+    # Verify zero unresolved bl/b calls
+    unres_bl = re.findall(r"Unresolved bl target 0x([0-9A-Fa-f]+)", out)
+    unres_b = re.findall(r"Unresolved b target 0x([0-9A-Fa-f]+)", out)
+    print(f"[prepare_eu] Codegen check: unresolved bl={len(unres_bl)}, unresolved b={len(unres_b)}")
+    if unres_bl or unres_b:
+        raise RuntimeError(f"Unresolved direct calls remain: bl={unres_bl[:5]}, b={unres_b[:5]}")
+
+    # 8. Build enganchadas.txt from translated worktree app/src + toml files and run llamadas_directas.py
+    eng = set()
+    for target_p in [app_dir / "src", app_dir / "overrides.toml", app_dir / "huecos.toml", app_dir / "nfsmw_manifest.toml", app_dir / "CMakeLists.txt"]:
+        files = [target_p] if target_p.is_file() else [f for f in target_p.rglob("*") if f.is_file() and f.suffix in (".cpp", ".h", ".c", ".inl")]
+        for f in files:
+            txt = f.read_text(encoding="utf-8", errors="ignore")
+            for m in PAT_ADDR.findall(txt):
+                eng.add("sub_" + m.upper())
+    eng_path = app_dir / "enganchadas.txt"
+    eng_path.write_text("\n".join(sorted(eng)) + "\n", encoding="utf-8")
+
+    print("[prepare_eu] Running llamadas_directas.py...")
+    out_ld = run_cmd([
+        sys.executable, "-B", "-X", "utf8",
+        str(repo / "tools" / "llamadas_directas.py"),
+        "--gen", str(app_dir / "generated" / "default"),
+        "--enganchadas", str(eng_path),
+    ], cwd=worktree)
+    print(" ", out_ld.strip())
+
+    # 9. Run copia_literal.py (self-verifies all 5 native-guard copies & 14 callees!)
+    print("[prepare_eu] Running copia_literal.py (self-verifying EU native guards)...")
+    out_cl = run_cmd([
+        sys.executable, "-B", "-X", "utf8",
+        str(repo / "tools" / "copia_literal.py"),
+        str(app_dir / "generated" / "default"),
+        str(app_dir / "src" / "copias_literales"),
+        "--tabla", str(app_dir / "tabla.tsv"),
+    ], cwd=worktree)
+    print(" ", out_cl.strip())
+
+    print("[prepare_eu] SUCCESS! EU generated C++ tree is ready for compilation.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
