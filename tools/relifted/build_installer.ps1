@@ -125,20 +125,61 @@ $verHeader = Join-Path $workDir 'installer_version.h'
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'app\resources\nfsmw.ico') -Destination (Join-Path $workDir 'nfsmw.ico') -Force
 Copy-Item -LiteralPath (Join-Path $InstallerSrcDir 'setup.manifest') -Destination (Join-Path $workDir 'setup.manifest') -Force
 
-# 1. Stage application binaries, matching VC++ CRT DLLs, and licenses
-Copy-Item -LiteralPath (Join-Path $RuntimeDir 'Most Wanted ReLifted.exe') -Destination $stageDir -Force
+# 1. Stage application binaries, all matching VC++ CRT DLLs in data\, and licenses
+# Recompile the top-level starter (Most Wanted ReLifted.exe) with static CRT (/MT)
+# so the root folder stays clean (no CRT DLLs needed next to the starter).
+$starterCpp = Join-Path $RepoRoot 'app\stub\main.cpp'
+$starterRc  = Join-Path $RepoRoot 'app\resources\nfsmw.rc'
+$starterVerH = Join-Path $workDir 'version_rc.h'
+@"
+#define NFSMW_VERSION_RC $verCsv
+#define NFSMW_VERSION_STR "$Version-relifted"
+"@ | Set-Content -LiteralPath $starterVerH -Encoding ASCII
+$starterRes = Join-Path $workDir 'starter.res'
+$starterExe = Join-Path $stageDir 'Most Wanted ReLifted.exe'
+$batStarter = Join-Path $workDir 'build_starter.cmd'
+@"
+@echo off
+setlocal
+call "$vcvars" >nul
+if errorlevel 1 exit /b 5
+set "PATH=$llvmBin;%PATH%"
+rc /nologo /i "$workDir" /i "$RepoRoot\app\resources" /fo "$starterRes" "$starterRc"
+if errorlevel 1 exit /b 6
+clang++ -std=c++20 -O2 -fms-runtime-lib=static -DUNICODE -D_UNICODE -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH ^
+  "$starterCpp" "$starterRes" -o "$starterExe" -Wl,/SUBSYSTEM:WINDOWS -luser32
+if errorlevel 1 exit /b 7
+"@ | Set-Content -LiteralPath $batStarter -Encoding ASCII
+Write-Host ">> Compiling standalone static-CRT starter (Most Wanted ReLifted.exe)..." -ForegroundColor Cyan
+& cmd.exe /c $batStarter
+if ($LASTEXITCODE -ne 0) { throw "Failed to compile standalone starter (exit $LASTEXITCODE)" }
+
 foreach ($rel in @('data\nfsmw.exe', "data\nfsmw_${family}.dll", 'data\rexruntime.dll', 'data\rexgpu-xenos.dll')) {
     Copy-Item -LiteralPath (Join-Path $RuntimeDir $rel) -Destination $stageData -Force
 }
-foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
-    Copy-Item -LiteralPath (Join-Path $crtDllDir $dll) -Destination $stageDir -Force
-    Copy-Item -LiteralPath (Join-Path $crtDllDir $dll) -Destination $stageData -Force
+foreach ($dll in (Get-ChildItem -LiteralPath $crtDllDir -Filter '*.dll' -File)) {
+    Copy-Item -LiteralPath $dll.FullName -Destination $stageData -Force
 }
-Copy-Item -LiteralPath (Join-Path $crtDllDir 'msvcp140_atomic_wait.dll') -Destination $stageData -Force
 
 foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')) {
     Copy-Item -LiteralPath (Join-Path $RepoRoot $doc) -Destination $stageDir -Force
 }
+
+# Build portable Windows ZIP alongside the Setup .exe (clean folder: Most Wanted ReLifted\ + data\)
+$portableStage = Join-Path $workDir 'portable\Most Wanted ReLifted'
+$portableData  = Join-Path $portableStage 'data'
+New-Item -ItemType Directory -Path $portableData -Force | Out-Null
+Copy-Item -LiteralPath $starterExe -Destination $portableStage -Force
+Copy-Item -LiteralPath (Join-Path $stageData '*') -Destination $portableData -Force
+$portableZipName = "MostWanted-ReLifted-$Version-Windows-x64.zip"
+$portableZipPath = Join-Path $OutputDir $portableZipName
+if (Test-Path -LiteralPath $portableZipPath) { Remove-Item -LiteralPath $portableZipPath -Force }
+Write-Host ">> Packaging portable archive ($portableZipName)..." -ForegroundColor Cyan
+Compress-Archive -Path $portableStage -DestinationPath $portableZipPath -CompressionLevel Optimal
+$pZipHash = (Get-FileHash -LiteralPath $portableZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$pZipSize = (Get-Item -LiteralPath $portableZipPath).Length
+"$pZipHash  $portableZipName" | Set-Content -LiteralPath ($portableZipPath + '.sha256') -Encoding UTF8
+Write-Host ("   [OK] {0} ({1:N2} MB, SHA256={2})" -f $portableZipName, ($pZipSize / 1MB), $pZipHash) -ForegroundColor Green
 
 # 2. Compile native Uninstall.exe (statically linked /MT, zero external CRT deps)
 $uninstallExe = Join-Path $stageDir 'Uninstall.exe'

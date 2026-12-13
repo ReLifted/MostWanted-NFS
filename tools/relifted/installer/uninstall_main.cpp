@@ -76,9 +76,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   // Remove only installed application binaries and docs; never touch saves, settings, mods, or shader caches.
   const std::vector<std::wstring> files = {
       L"Most Wanted ReLifted.exe",
-      L"msvcp140.dll",
-      L"vcruntime140.dll",
-      L"vcruntime140_1.dll",
       L"LICENSE",
       L"THIRD_PARTY_NOTICES.md",
       L"README.md",
@@ -86,10 +83,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
       L"data\\nfsmw_eu.dll",
       L"data\\rexruntime.dll",
       L"data\\rexgpu-xenos.dll",
+      L"data\\concrt140.dll",
       L"data\\msvcp140.dll",
+      L"data\\msvcp140_1.dll",
+      L"data\\msvcp140_2.dll",
       L"data\\msvcp140_atomic_wait.dll",
+      L"data\\msvcp140_codecvt_ids.dll",
+      L"data\\vccorlib140.dll",
       L"data\\vcruntime140.dll",
       L"data\\vcruntime140_1.dll",
+      L"data\\vcruntime140_threads.dll",
   };
   for (const auto& rel : files) {
     DeleteFileW(Join(installDir, rel).c_str());
