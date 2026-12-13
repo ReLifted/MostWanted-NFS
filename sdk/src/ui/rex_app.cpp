@@ -124,14 +124,14 @@ bool ReXApp::SetupEnvironment() {
   std::filesystem::path game_dir;
   std::string game_data_cvar = REXCVAR_GET(game_data_root);
   if (!game_data_cvar.empty()) {
-    game_dir = game_data_cvar;
+    game_dir = rex::to_path(game_data_cvar);
   }
 
   // User data: cvar override, or platform user directory
   std::filesystem::path user_dir;
   std::string user_data_cvar = REXCVAR_GET(user_data_root);
   if (!user_data_cvar.empty()) {
-    user_dir = user_data_cvar;
+    user_dir = rex::to_path(user_data_cvar);
   } else {
     user_dir = rex::filesystem::GetUserFolder() / GetName();
   }
@@ -140,14 +140,14 @@ bool ReXApp::SetupEnvironment() {
   std::filesystem::path update_dir;
   std::string update_data_cvar = REXCVAR_GET(update_data_root);
   if (!update_data_cvar.empty()) {
-    update_dir = update_data_cvar;
+    update_dir = rex::to_path(update_data_cvar);
   }
 
   // Cache: cvar override, or user_dir/cache
   std::filesystem::path cache_dir;
   std::string cache_root_cvar = REXCVAR_GET(cache_root);
   if (!cache_root_cvar.empty()) {
-    cache_dir = cache_root_cvar;
+    cache_dir = rex::to_path(cache_root_cvar);
   } else {
     cache_dir = user_dir / "cache";
   }
@@ -155,7 +155,7 @@ bool ReXApp::SetupEnvironment() {
   std::filesystem::path metadata_dir;
   std::string metadata_root_cvar = REXCVAR_GET(metadata_root);
   if (!metadata_root_cvar.empty()) {
-    metadata_dir = metadata_root_cvar;
+    metadata_dir = rex::to_path(metadata_root_cvar);
   }
 
   PathConfig path_config{game_dir,  user_dir,     update_dir,
@@ -184,7 +184,7 @@ bool ReXApp::SetupEnvironment() {
                                         log_level_str, category_levels);
   if (log_file_cvar.empty()) {
     log_config.app_name = std::string(GetName());
-    log_config.log_dir = (exe_dir / "logs").string();
+    log_config.log_dir = rex::path_to_utf8(exe_dir / "logs");
   }
 
   rex::InitLogging(log_config);
@@ -195,22 +195,23 @@ bool ReXApp::SetupEnvironment() {
 
   OnPostInitLogging();
 
-  if (std::filesystem::exists(config_path_))
-    REXLOG_DEBUG("Loaded config: {}", config_path_.filename().string());
+  std::error_code log_ec;
+  if (std::filesystem::exists(config_path_, log_ec))
+    REXLOG_DEBUG("Loaded config: {}", rex::path_to_utf8(config_path_.filename()));
 
   REXLOG_DEBUG("{} starting", GetName());
   if (!game_data_root_.empty()) {
-    REXLOG_DEBUG("  Game directory: {}", game_data_root_.string());
+    REXLOG_DEBUG("  Game directory: {}", rex::path_to_utf8(game_data_root_));
   }
   if (!user_data_root_.empty()) {
-    REXLOG_DEBUG("  User data:      {}", user_data_root_.string());
+    REXLOG_DEBUG("  User data:      {}", rex::path_to_utf8(user_data_root_));
   }
   if (!update_data_root_.empty()) {
-    REXLOG_DEBUG("  Update data:    {}", update_data_root_.string());
+    REXLOG_DEBUG("  Update data:    {}", rex::path_to_utf8(update_data_root_));
   }
-  REXLOG_DEBUG("  Cache root:     {}", cache_root_.string());
+  REXLOG_DEBUG("  Cache root:     {}", rex::path_to_utf8(cache_root_));
   if (!metadata_root_.empty()) {
-    REXLOG_DEBUG("  Metadata root:  {}", metadata_root_.string());
+    REXLOG_DEBUG("  Metadata root:  {}", rex::path_to_utf8(metadata_root_));
   }
 
   return true;
@@ -224,9 +225,11 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     return false;
   }
   // A folder with the game, or a disc image (.iso) that the runtime mounts as it is (Runtime::SetupVfs).
-  if (!std::filesystem::is_directory(paths.game_data_root) &&
+  std::error_code path_ec;
+  if (!std::filesystem::is_directory(paths.game_data_root, path_ec) &&
       !rex::filesystem::IsFileOrHeldDescriptor(paths.game_data_root)) {
-    auto msg = fmt::format("--game_data_root does not exist: {}", paths.game_data_root.string());
+    auto msg =
+        fmt::format("--game_data_root does not exist: {}", rex::path_to_utf8(paths.game_data_root));
     REXLOG_ERROR("{}", msg);
     rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
     return false;
@@ -251,6 +254,27 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
   if (imgui_drawer_) {
     runtime_->set_imgui_drawer(imgui_drawer_.get());
   }
+  // Ensure ImGui/ImmediateDrawer/Window detach from the presenter BEFORE
+  // Runtime::Shutdown destroys graphics_system_ on a failed startup (e.g.
+  // truncated ISO or missing assets), avoiding a use-after-free in OnDestroy().
+  runtime_->set_on_before_graphics_destroy([this]() {
+    achievement_notification_.reset();
+    achievements_overlay_.reset();
+    settings_overlay_.reset();
+    console_overlay_.reset();
+    debug_overlay_.reset();
+    if (imgui_drawer_) {
+      imgui_drawer_->SetPresenterAndImmediateDrawer(nullptr, nullptr);
+      imgui_drawer_.reset();
+    }
+    if (immediate_drawer_) {
+      immediate_drawer_->SetPresenter(nullptr);
+      immediate_drawer_.reset();
+    }
+    if (window_) {
+      window_->SetPresenter(nullptr);
+    }
+  });
 
   auto status = runtime_->Setup(ppc_info_, std::move(config_));
   if (XFAILED(status)) {
@@ -299,9 +323,10 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     }
     std::string host_tail{tail};
     std::replace(host_tail.begin(), host_tail.end(), '\\', '/');
-    auto xex_host = paths.game_data_root / host_tail;
-    if (!std::filesystem::is_regular_file(xex_host)) {
-      auto msg = fmt::format("Entrypoint XEX not found: {}", xex_host.string());
+    auto xex_host = paths.game_data_root / rex::to_path(host_tail);
+    std::error_code xex_ec;
+    if (!std::filesystem::is_regular_file(xex_host, xex_ec)) {
+      auto msg = fmt::format("Entrypoint XEX not found: {}", rex::path_to_utf8(xex_host));
       REXLOG_ERROR("{}", msg);
       rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, msg);
       return false;

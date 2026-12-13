@@ -149,6 +149,9 @@ class Runtime {
   ui::Window* display_window() const { return display_window_; }
   void set_imgui_drawer(ui::ImGuiDrawer* drawer) { imgui_drawer_ = drawer; }
   ui::ImGuiDrawer* imgui_drawer() const { return imgui_drawer_; }
+  void set_on_before_graphics_destroy(std::function<void()> cb) {
+    on_before_graphics_destroy_ = std::move(cb);
+  }
 
   // Setup the runtime environment
   // config.tool_mode: If true, skips GPU initialization (for analysis tools)
@@ -191,6 +194,7 @@ class Runtime {
   ui::WindowedAppContext* app_context_ = nullptr;
   ui::Window* display_window_ = nullptr;
   ui::ImGuiDrawer* imgui_drawer_ = nullptr;
+  std::function<void()> on_before_graphics_destroy_;
   bool tool_mode_ = false;
   PPCCodegenFlags codegen_flags_{};
   bool setup_complete_ = false;

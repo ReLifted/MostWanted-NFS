@@ -100,6 +100,7 @@ int Detectar() {
 
 void AplicarModoSeguro() {
   static constexpr std::pair<const char*, const char*> kSeguro[] = {
+      {"vulkan_device", "-1"},
       {"nfsmw_resolucion_interna", "1280x720"},
       {"nfsmw_limite_fps", "30"},
       {"fullscreen", "false"},
@@ -114,9 +115,10 @@ void AplicarModoSeguro() {
       {"nfsmw_cubemap_caras_max", "2"},
       {"nfsmw_escena_detalle_minimo", "0"},
   };
+  rex::cvar::testing::ScopedLifecycleOverride permitir;
   for (const auto& [cvar, valor] : kSeguro)
     if (rex::cvar::GetFlagInfo(cvar) != nullptr) rex::cvar::SetFlagByName(cvar, valor);
-  REXLOG_INFO("[modo_seguro] ajustes conservadores aplicados (1280x720 ventana, 30 fps)");
+  REXLOG_INFO("[modo_seguro] ajustes conservadores aplicados (GPU auto, 1280x720 ventana, 30 fps)");
 }
 
 namespace {

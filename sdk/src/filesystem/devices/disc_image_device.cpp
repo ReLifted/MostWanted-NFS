@@ -89,14 +89,16 @@ DiscImageDevice::Error DiscImageDevice::Verify(ParseState* state) {
   }
 
   // Read sector 32 to get FS state.
-  if (state->size < state->game_offset + (32 * kXESectorSize)) {
+  const size_t sector32_offset = state->game_offset + (32 * kXESectorSize);
+  if (sector32_offset > state->size || state->size - sector32_offset < kXESectorSize) {
     return Error::kErrorReadError;
   }
-  uint8_t* fs_ptr = state->ptr + state->game_offset + (32 * kXESectorSize);
+  uint8_t* fs_ptr = state->ptr + sector32_offset;
   state->root_sector = memory::load<uint32_t>(fs_ptr + 20);
   state->root_size = memory::load<uint32_t>(fs_ptr + 24);
-  state->root_offset = state->game_offset + (state->root_sector * kXESectorSize);
-  if (state->root_size < 13 || state->root_size > 32_MiB) {
+  state->root_offset = state->game_offset + (size_t(state->root_sector) * kXESectorSize);
+  if (state->root_size < 13 || state->root_size > 32_MiB ||
+      state->root_offset > state->size || state->root_size > state->size - state->root_offset) {
     return Error::kErrorDamagedFile;
   }
 
@@ -109,7 +111,7 @@ DiscImageDevice::Error DiscImageDevice::Verify(ParseState* state) {
 }
 
 bool DiscImageDevice::VerifyMagic(ParseState* state, size_t offset) {
-  if (offset >= state->size) {
+  if (offset > state->size || state->size - offset < 20) {
     return false;
   }
 
@@ -132,7 +134,14 @@ DiscImageDevice::Error DiscImageDevice::ReadAllEntries(ParseState* state,
 
 bool DiscImageDevice::ReadEntry(ParseState* state, const uint8_t* buffer, uint16_t entry_ordinal,
                                 DiscImageEntry* parent) {
-  const uint8_t* p = buffer + (entry_ordinal * 4);
+  const uint8_t* end_of_image = state->ptr + state->size;
+  const size_t entry_offset = size_t(entry_ordinal) * 4;
+  if (buffer < state->ptr || buffer > end_of_image ||
+      size_t(end_of_image - buffer) < entry_offset + 14) {
+    REXFS_ERROR("GDFX entry out of image bounds (truncated ISO)");
+    return false;
+  }
+  const uint8_t* p = buffer + entry_offset;
 
   uint16_t node_l = memory::load<uint16_t>(p + 0);
   uint16_t node_r = memory::load<uint16_t>(p + 2);
@@ -140,7 +149,17 @@ bool DiscImageDevice::ReadEntry(ParseState* state, const uint8_t* buffer, uint16
   size_t length = memory::load<uint32_t>(p + 8);
   uint8_t attributes = memory::load<uint8_t>(p + 12);
   uint8_t name_length = memory::load<uint8_t>(p + 13);
+  if (size_t(end_of_image - p) < size_t(14) + name_length) {
+    REXFS_ERROR("GDFX entry name out of image bounds (truncated ISO)");
+    return false;
+  }
   auto name_buffer = reinterpret_cast<const char*>(p + 14);
+  const size_t data_offset = state->game_offset + (sector * kXESectorSize);
+  if (length > 0 && (data_offset > state->size || length > state->size - data_offset)) {
+    REXFS_ERROR("GDFX file payload out of image bounds (truncated ISO): sector={}, length={}",
+                sector, length);
+    return false;
+  }
 
   if (node_l && !ReadEntry(state, buffer, node_l, parent)) {
     return false;

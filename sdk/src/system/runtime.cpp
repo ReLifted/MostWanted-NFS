@@ -115,6 +115,12 @@ X_STATUS Runtime::Setup(RuntimeConfig config) {
   thread::EnableAffinityConfiguration();
 
   tool_mode_ = config.tool_mode;
+  // Take ownership of the pre-created graphics system immediately so that if
+  // Setup() fails early (e.g., invalid/truncated ISO in SetupVfs), Shutdown()
+  // can run on_before_graphics_destroy_ before destroying the presenter/device.
+  if (config.graphics) {
+    graphics_system_ = std::move(config.graphics);
+  }
 
   // Create memory system first
   memory_ = std::make_unique<memory::Memory>();
@@ -181,8 +187,7 @@ X_STATUS Runtime::Setup(RuntimeConfig config) {
   }
 
   // Initialize GPU from injected config
-  if (config.graphics) {
-    graphics_system_ = std::move(config.graphics);
+  if (graphics_system_) {
     bool with_presentation = (app_context_ != nullptr);
     X_STATUS gpu_status = graphics_system_->Setup(function_dispatcher_.get(), kernel_state_.get(),
                                                   app_context_, with_presentation);
@@ -268,6 +273,10 @@ void Runtime::Shutdown() {
   }
 
   if (graphics_system_) {
+    if (on_before_graphics_destroy_) {
+      auto cb = std::move(on_before_graphics_destroy_);
+      cb();
+    }
     graphics_system_->Shutdown();
     graphics_system_.reset();
   }
@@ -300,8 +309,11 @@ bool Runtime::SetupVfs() {
   }
 
   auto abs_game_root = std::filesystem::absolute(game_data_root_);
-  if (!std::filesystem::exists(abs_game_root) && rex::filesystem::DescriptorFromProcPath(abs_game_root) < 0) {
-    REXSYS_ERROR("Runtime::SetupVfs: game_data_root does not exist: {}", abs_game_root.string());
+  std::error_code ec;
+  if (!std::filesystem::exists(abs_game_root, ec) &&
+      rex::filesystem::DescriptorFromProcPath(abs_game_root) < 0) {
+    REXSYS_ERROR("Runtime::SetupVfs: game_data_root does not exist: {}",
+                 rex::path_to_utf8(abs_game_root));
     return false;
   }
 
@@ -323,7 +335,7 @@ bool Runtime::SetupVfs() {
     REXSYS_ERROR("Runtime::SetupVfs: Failed to register host path device");
     return false;
   }
-  REXSYS_DEBUG("  Mounted {} at {}", abs_game_root.string(), mount_path);
+  REXSYS_DEBUG("  Mounted {} at {}", rex::path_to_utf8(abs_game_root), mount_path);
 
   // Register symbolic links for game: and D:
   file_system_->RegisterSymbolicLink("game:", mount_path);

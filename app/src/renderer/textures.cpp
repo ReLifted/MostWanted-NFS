@@ -726,7 +726,8 @@ VkSampler TextureCache::SamplerFor(const xenos::xe_gpu_texture_fetch_t& fetch, T
   const uint32_t aniso = uint32_t(fetch.aniso_filter);
   if (aniso >= 1 && aniso <= 5 && context_.device().properties().samplerAnisotropy) {
     info.anisotropyEnable = VK_TRUE;
-    info.maxAnisotropy = float(1u << (aniso - 1));
+    const float max_hw = context_.device().properties().maxSamplerAnisotropy;
+    info.maxAnisotropy = std::min(float(1u << (aniso - 1)), max_hw > 1.0f ? max_hw : 1.0f);
   }
   info.minLod = float(fetch.mip_min_level);
   info.maxLod = fetch.mip_filter == xenos::TextureFilter::kBaseMap ? info.minLod : float(fetch.mip_max_level);

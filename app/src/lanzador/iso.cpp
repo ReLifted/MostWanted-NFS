@@ -182,7 +182,7 @@ void Recorrer(std::istream& f, int64_t base, uint32_t sector, uint32_t tam, cons
 std::string Extraer(const std::filesystem::path& imagen, const std::filesystem::path& destino,
                     const Progreso& progreso, const std::atomic<bool>& cancelar) {
   std::ifstream f(imagen, std::ios::binary);
-  if (!f) return "No se puede abrir " + imagen.string();
+  if (!f) return "No se puede abrir " + rex::path_to_utf8(imagen);
 
   const int64_t base = DetectarBase(f);
   if (base < 0) return "No es una imagen de Xbox 360 (no hay sistema de archivos XDVDFS).";
