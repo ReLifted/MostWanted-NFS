@@ -5,6 +5,7 @@
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
+#include <rex/system/xam/save_guard.h>
 
 #include <algorithm>
 #include <chrono>
@@ -49,14 +50,6 @@ std::string Fecha(const fs::path& p) {
   return buf;
 }
 
-// Copia una carpeta entera, reemplazando lo que haya.
-std::string Copiar(const fs::path& origen, const fs::path& destino) {
-  std::error_code ec;
-  fs::create_directories(destino, ec);
-  fs::copy(origen, destino, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-  return ec ? ec.message() : std::string();
-}
-
 }  // namespace
 
 std::vector<Partida> Listar() {
@@ -83,21 +76,36 @@ std::vector<Partida> Listar() {
 }
 
 std::string Exportar(const Partida& p, const fs::path& destino) {
+  namespace sg = rex::system::xam::save_guard;
   const fs::path nombre = p.carpeta.filename();
-  if (auto error = Copiar(p.carpeta, destino / nombre); !error.empty()) return error;
+  std::string error;
+  if (!sg::AtomicReplaceDirectory(p.carpeta, destino / nombre, {}, error)) return error;
   std::error_code ec;
-  if (fs::is_regular_file(p.cabecera, ec))
-    fs::copy_file(p.cabecera, destino / p.cabecera.filename(), fs::copy_options::overwrite_existing, ec);
-  REXLOG_INFO("[partidas] exportada «{}» a {}", p.perfil, rex::path_to_utf8(destino));
-  return ec ? ec.message() : std::string();
+  if (fs::is_regular_file(p.cabecera, ec)) {
+    const fs::path hdr_dst = destino / p.cabecera.filename();
+    const fs::path hdr_tmp = destino / (p.cabecera.filename().string() + ".tmp");
+    if (!sg::CopyFileSynced(p.cabecera, hdr_tmp)) return "error copiando cabecera";
+    fs::rename(hdr_tmp, hdr_dst, ec);
+    if (ec) {
+      fs::remove(hdr_tmp, ec);
+      return "error guardando cabecera";
+    }
+  }
+  REXLOG_INFO("[partidas] exportada atomicamente «{}» a {}", p.perfil, rex::path_to_utf8(destino));
+  return {};
 }
 
 std::string Importar(const fs::path& origen) {
+  namespace sg = rex::system::xam::save_guard;
   std::error_code ec;
   const fs::path nombre = origen.filename();
   const fs::path cabecera = origen.parent_path() / (nombre.string() + ".header");
   if (!fs::is_directory(origen, ec) || nombre.empty()) return "carpeta no valida";
-  if (!fs::is_regular_file(cabecera, ec)) return "falta " + rex::path_to_utf8(cabecera.filename());
+  if (!fs::is_regular_file(cabecera, ec) || fs::file_size(cabecera, ec) == 0)
+    return "falta o esta vacia " + rex::path_to_utf8(cabecera.filename());
+  const auto validacion = sg::ValidateSaveDirectory(origen);
+  if (!validacion.ok) return "partida danada o incompleta: " + validacion.error;
+
   // Al usuario que ya tenga partidas; si no hay ninguno, al perfil por defecto del runtime.
   fs::path usuario = Datos() / kXuidPorDefecto;
   for (const auto& p : Listar()) {
@@ -105,21 +113,40 @@ std::string Importar(const fs::path& origen) {
     break;
   }
   const fs::path base = usuario / kTitulo;
-  if (auto error = Copiar(origen, base / kTipo / nombre); !error.empty()) return error;
+  const fs::path destino = base / kTipo / nombre;
+  const fs::path copia_previa = Copias() / nombre / "anterior";
+  std::string error;
+  if (!sg::AtomicReplaceDirectory(origen, destino, copia_previa, error)) return error;
+
   fs::create_directories(base / "Headers" / kTipo, ec);
-  fs::copy_file(cabecera, base / "Headers" / kTipo / cabecera.filename(), fs::copy_options::overwrite_existing, ec);
-  REXLOG_INFO("[partidas] importada «{}» desde {}", rex::path_to_utf8(nombre), rex::path_to_utf8(origen));
-  return ec ? ec.message() : std::string();
+  const fs::path hdr_dst = base / "Headers" / kTipo / cabecera.filename();
+  const fs::path hdr_tmp = base / "Headers" / kTipo / (cabecera.filename().string() + ".tmp");
+  if (!sg::CopyFileSynced(cabecera, hdr_tmp)) {
+    fs::remove(hdr_tmp, ec);
+    return "error escribiendo cabecera";
+  }
+  fs::rename(hdr_tmp, hdr_dst, ec);
+  if (ec) {
+    fs::remove(hdr_tmp, ec);
+    return ec.message();
+  }
+  REXLOG_INFO("[partidas] importada atomicamente «{}» desde {}", rex::path_to_utf8(nombre), rex::path_to_utf8(origen));
+  return {};
 }
 
 std::string RestaurarAnterior(const Partida& p) {
+  namespace sg = rex::system::xam::save_guard;
   const fs::path anterior = Copias() / p.carpeta.filename() / "anterior";
+  const auto validacion = sg::ValidateSaveDirectory(anterior);
+  if (!validacion.ok) return "copia anterior no valida: " + validacion.error;
+
+  std::string error;
+  // Reemplazo atomico sin borrar la partida actual antes de validar y preparar el respaldo.
+  if (!sg::AtomicReplaceDirectory(anterior, p.carpeta, {}, error)) return error;
+  // Quita el manifiesto interno de la carpeta viva del contenedor Xbox 360 si se copio.
   std::error_code ec;
-  if (!fs::is_directory(anterior, ec)) return "no hay copia anterior";
-  // <perfil>/anterior tiene la misma forma que la carpeta del guardado (CopiaParaElUsuario).
-  fs::remove_all(p.carpeta, ec);
-  if (auto error = Copiar(anterior, p.carpeta); !error.empty()) return error;
-  REXLOG_INFO("[partidas] restaurada la copia anterior de «{}»", p.perfil);
+  fs::remove(p.carpeta / sg::kManifestName, ec);
+  REXLOG_INFO("[partidas] restaurada atomicamente la copia anterior de «{}»", p.perfil);
   return {};
 }
 

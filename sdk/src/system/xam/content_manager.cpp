@@ -26,6 +26,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xam/content_device.h>
 #include <rex/system/xam/content_manager.h>
+#include <rex/system/xam/save_guard.h>
 #include <rex/system/xfile.h>
 #include <rex/system/xobject.h>
 
@@ -106,59 +107,9 @@ std::string QueHayDentro(const std::filesystem::path& carpeta) {
   return fmt::format("{} fichero(s), {} B: {}", cuantos, total, texto);
 }
 
-bool CopiarFichero(const std::filesystem::path& origen, const std::filesystem::path& destino) {
-  FILE* entrada = rex::filesystem::OpenFile(origen, "rb");
-  if (!entrada) {
-    return false;
-  }
-  FILE* salida = rex::filesystem::OpenFile(destino, "wb");
-  if (!salida) {
-    fclose(entrada);
-    return false;
-  }
-  std::vector<uint8_t> bufer(64 * 1024);
-  bool bien = true;
-  while (true) {
-    const size_t leidos = fread(bufer.data(), 1, bufer.size(), entrada);
-    if (leidos == 0) {
-      break;
-    }
-    if (fwrite(bufer.data(), 1, leidos, salida) != leidos) {
-      bien = false;
-      break;
-    }
-  }
-  if (ferror(entrada)) {
-    bien = false;
-  }
-  fclose(entrada);
-  if (fclose(salida) != 0) {
-    bien = false;
-  }
-  return bien;
-}
-
-// Saves are small, so copying them by hand is cheaper than fighting std::filesystem on Horizon.
-bool CopiarCarpeta(const std::filesystem::path& origen, const std::filesystem::path& destino,
-                   uint32_t& ficheros) {
-  std::error_code ec;
-  std::filesystem::create_directories(destino, ec);
-  bool bien = true;
-  for (const auto& f : rex::filesystem::ListFiles(origen)) {
-    if (f.type == rex::filesystem::FileInfo::Type::kDirectory) {
-      bien = CopiarCarpeta(origen / f.name, destino / f.name, ficheros) && bien;
-      continue;
-    }
-    if (CopiarFichero(origen / f.name, destino / f.name)) {
-      ++ficheros;
-    } else {
-      bien = false;
-    }
-  }
-  return bien;
-}
-
 // The readable copy: <content_backup_root>/<perfil>/actual, and the previous one to <perfil>/anterior.
+// Uses atomic staging, fsync/_commit, FNV-1a integrity manifest, and rollback so a crash, disk-full
+// error, or 0-byte corrupted write never destroys the last valid backup.
 void CopiaParaElUsuario(const std::string_view nombre, const std::filesystem::path& origen) {
   const std::string raiz = REXCVAR_GET(content_backup_root);
   if (raiz.empty()) {
@@ -169,28 +120,14 @@ void CopiaParaElUsuario(const std::string_view nombre, const std::filesystem::pa
   const std::filesystem::path actual = base / "actual";
   const std::filesystem::path anterior = base / "anterior";
 
-  std::error_code ec;
-  if (std::filesystem::exists(actual, ec)) {
-    std::filesystem::remove_all(anterior, ec);
-    ec.clear();
-    std::filesystem::rename(actual, anterior, ec);
-    if (ec) {
-      // If renaming is not allowed, copy and delete: what matters is not losing the previous version.
-      uint32_t n = 0;
-      CopiarCarpeta(actual, anterior, n);
-      std::filesystem::remove_all(actual, ec);
-      ec.clear();
-    }
-  }
-
-  uint32_t ficheros = 0;
-  const bool bien = CopiarCarpeta(origen, actual, ficheros);
-  if (bien) {
-    REXSYS_INFO("[guardado] copia de «{}»: {} fichero(s) en {}", perfil, ficheros,
-                rex::path_to_utf8(actual));
+  std::string error;
+  if (save_guard::AtomicReplaceDirectory(origen, actual, anterior, error)) {
+    const auto v = save_guard::ValidateSaveDirectory(actual);
+    REXSYS_INFO("[guardado] copia atomica verificada de «{}»: {} fichero(s), {} B en {}", perfil,
+                v.file_count, v.total_bytes, rex::path_to_utf8(actual));
   } else {
-    REXSYS_WARN("[guardado] la copia de «{}» ha fallado a medias ({} fichero(s) en {})", perfil,
-                ficheros, rex::path_to_utf8(actual));
+    REXSYS_WARN("[guardado] copia de «{}» rechazada/revertida ({}); copias previas conservadas",
+                perfil, error);
   }
 }
 
