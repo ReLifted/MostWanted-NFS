@@ -239,51 +239,21 @@ u32 NetDll_XNetRandom_entry(u32 caller, mapped_void buffer_ptr, u32 length) {
 }
 
 u32 NetDll_WSAStartup_entry(u32 caller, u16 version, ppc_ptr_t<X_WSADATA> data_ptr) {
-// TODO(benvanik): abstraction layer needed.
-#if REX_PLATFORM_WIN32
-  WSADATA wsaData;
-  ZeroMemory(&wsaData, sizeof(WSADATA));
-  int ret = WSAStartup(version, &wsaData);
-
-  auto data_out = REX_KERNEL_MEMORY()->TranslateVirtual(data_ptr.guest_address());
-
+  // ReLifted offline build: never initialize host Winsock or open OS network stacks.
   if (data_ptr) {
-    data_ptr->version = wsaData.wVersion;
-    data_ptr->version_high = wsaData.wHighVersion;
-    std::memcpy(&data_ptr->description, wsaData.szDescription, 0x100);
-    std::memcpy(&data_ptr->system_status, wsaData.szSystemStatus, 0x80);
-    data_ptr->max_sockets = wsaData.iMaxSockets;
-    data_ptr->max_udpdg = wsaData.iMaxUdpDg;
+    auto data_out = REX_KERNEL_MEMORY()->TranslateVirtual(data_ptr.guest_address());
+    data_ptr->version = version;
+    data_ptr->version_high = 0x0202;
+    std::memset(&data_ptr->description, 0, sizeof(data_ptr->description));
+    std::memset(&data_ptr->system_status, 0, sizeof(data_ptr->system_status));
+    data_ptr->max_sockets = 0;
+    data_ptr->max_udpdg = 0;
 
-    // Some games (5841099F) want this value round-tripped - they'll compare if
-    // it changes and bugcheck if it does.
+    // Round-trip vendor_info_ptr for titles that check it was not clobbered.
     uint32_t vendor_ptr = memory::load_and_swap<uint32_t>(data_out + 0x190);
     memory::store_and_swap<uint32_t>(data_out + 0x190, vendor_ptr);
   }
-#else
-  int ret = 0;
-  if (data_ptr) {
-    // Guess these values!
-    data_ptr->version = version;
-    data_ptr->description[0] = '\0';
-    data_ptr->system_status[0] = '\0';
-    data_ptr->max_sockets = 100;
-    data_ptr->max_udpdg = 1024;
-  }
-#endif
-
-  // DEBUG
-  /*
-  auto xam = REX_KERNEL_STATE()->GetKernelModule<XamModule>("xam.xex");
-  if (!xam->xnet()) {
-    auto xnet = new XNet(REX_KERNEL_STATE());
-    xnet->Initialize();
-
-    xam->set_xnet(xnet);
-  }
-  */
-
-  return ret;
+  return 0;
 }
 
 u32 NetDll_WSACleanup_entry(u32 caller) {
@@ -300,57 +270,36 @@ u32 NetDll_WSARecvFrom_entry(u32 caller, u32 socket, ppc_ptr_t<XWSABUF> buffers_
                              ppc_ptr_t<XSOCKADDR_IN> from_addr,
                              ppc_ptr_t<XWSAOVERLAPPED> overlapped_ptr,
                              mapped_void completion_routine_ptr) {
-  if (overlapped_ptr) {
-    // auto evt = REX_KERNEL_OBJECTS()->LookupObject<XEvent>(
-    //    overlapped_ptr->event_handle);
-
-    // if (evt) {
-    //  //evt->Set(0, false);
-    //}
+  // ReLifted offline build: complete any async event immediately and fail with WSAENETDOWN.
+  if (num_bytes_recv) {
+    *num_bytes_recv = 0;
   }
-
-  // we're not going to be receiving packets any time soon
-  // return error so we don't wait on that - Cancerous
+  if (overlapped_ptr && overlapped_ptr->event_handle) {
+    auto evt = REX_KERNEL_OBJECTS()->LookupObject<XEvent>(overlapped_ptr->event_handle);
+    if (evt) {
+      evt->Set(0, false);
+    }
+  }
+  XThread::SetLastError(0x2742);  // WSAENETDOWN
   return -1;
 }
 
-// If the socket is a VDP socket, buffer 0 is the game data length, and buffer 1
-// is the unencrypted game data.
 u32 NetDll_WSASendTo_entry(u32 caller, u32 socket_handle, ppc_ptr_t<XWSABUF> buffers,
                            u32 num_buffers, mapped_u32 num_bytes_sent, u32 flags,
                            ppc_ptr_t<XSOCKADDR_IN> to_ptr, u32 to_len,
                            ppc_ptr_t<XWSAOVERLAPPED> overlapped, mapped_void completion_routine) {
-  assert(!overlapped);
-  assert(!completion_routine);
-
-  auto socket = REX_KERNEL_OBJECTS()->LookupObject<XSocket>(socket_handle);
-  if (!socket) {
-    // WSAENOTSOCK
-    XThread::SetLastError(0x2736);
-    return -1;
+  // ReLifted offline build: never transmit packets; complete async event if provided.
+  if (num_bytes_sent) {
+    *num_bytes_sent = 0;
   }
-
-  // Our sockets implementation doesn't support multiple buffers, so we need
-  // to combine the buffers the game has given us!
-  std::vector<uint8_t> combined_buffer_mem;
-  uint32_t combined_buffer_size = 0;
-  uint32_t combined_buffer_offset = 0;
-  for (uint32_t i = 0; i < num_buffers; i++) {
-    combined_buffer_size += buffers[i].len;
-    combined_buffer_mem.resize(combined_buffer_size);
-    uint8_t* combined_buffer = combined_buffer_mem.data();
-
-    std::memcpy(combined_buffer + combined_buffer_offset,
-                REX_KERNEL_MEMORY()->TranslateVirtual(buffers[i].buf_ptr), buffers[i].len);
-    combined_buffer_offset += buffers[i].len;
+  if (overlapped && overlapped->event_handle) {
+    auto evt = REX_KERNEL_OBJECTS()->LookupObject<XEvent>(overlapped->event_handle);
+    if (evt) {
+      evt->Set(0, false);
+    }
   }
-
-  N_XSOCKADDR_IN native_to(to_ptr);
-  socket->SendTo(combined_buffer_mem.data(), combined_buffer_size, flags, &native_to, to_len);
-
-  // TODO: Instantly complete overlapped
-
-  return 0;
+  XThread::SetLastError(0x2742);  // WSAENETDOWN
+  return -1;
 }
 
 u32 NetDll_WSAWaitForMultipleEvents_entry(u32 num_events, mapped_u32 events, u32 wait_all,
@@ -456,7 +405,8 @@ u32 NetDll_XNetGetTitleXnAddr_entry(u32 caller, ppc_ptr_t<XNADDR> addr_ptr) {
 
   std::memset(addr_ptr->abOnline, 0, 20);
 
-  return XnAddrStatus::XNET_GET_XNADDR_STATIC;
+  // ReLifted offline build: report offline / no network address so online services do not retry.
+  return XnAddrStatus::XNET_GET_XNADDR_NONE;
 }
 
 u32 NetDll_XNetGetDebugXnAddr_entry(u32 caller, ppc_ptr_t<XNADDR> addr_ptr) {
@@ -579,20 +529,9 @@ u32 NetDll_inet_addr_entry(mapped_string addr_ptr) {
 }
 
 u32 NetDll_socket_entry(u32 caller, u32 af, u32 type, u32 protocol) {
-  XSocket* socket = new XSocket(REX_KERNEL_STATE());
-  X_STATUS result =
-      socket->Initialize(XSocket::AddressFamily((uint32_t)af), XSocket::Type((uint32_t)type),
-                         XSocket::Protocol((uint32_t)protocol));
-
-  if (XFAILED(result)) {
-    socket->Release();
-
-    uint32_t error = xboxkrnl::xeRtlNtStatusToDosError(result);
-    XThread::SetLastError(error);
-    return -1;
-  }
-
-  return socket->handle();
+  // ReLifted offline build: never open host OS sockets.
+  XThread::SetLastError(0x2742);  // WSAENETDOWN
+  return -1;
 }
 
 u32 NetDll_closesocket_entry(u32 caller, u32 socket_handle) {

@@ -340,6 +340,27 @@ constexpr Texto kTextos[] = {
                          "Se desativar, o jogo iniciará direto. Para recuperá-lo, apague nfsmw.toml ou coloque "
                          "nfsmw_lanzador = true nele.", "Wenn du ihn ausschaltest, startet das Spiel direkt. Um ihn zurückzuholen, lösche nfsmw.toml oder setze darin nfsmw_lanzador = true.", "Se lo disattivi, il gioco partirà direttamente. Per riaverlo, elimina nfsmw.toml o imposta nfsmw_lanzador = true al suo interno.", "Si tu le désactives, le jeu démarrera directement. Pour le retrouver, supprime nfsmw.toml ou mets nfsmw_lanzador = true dedans."}},
   {"cfg.carpetas", {"Carpetas", "Folders", "Pastas", "Ordner", "Cartelle", "Dossiers"}},
+  {"cfg.recuperacion", {"Recuperación y modo seguro", "Recovery and safe mode", "Recuperação e modo seguro", "Wiederherstellung und abgesicherter Modus", "Ripristino e modalità provvisoria", "Récupération et mode sans échec"}},
+  {"btn.modo_seguro", {"Modo seguro (720p · 30 FPS)", "Safe mode (720p · 30 FPS)", "Modo seguro (720p · 30 FPS)", "Abgesicherter Modus (720p · 30 FPS)", "Modalità provvisoria (720p · 30 FPS)", "Mode sans échec (720p · 30 FPS)"}},
+  {"btn.restaurar_ajustes", {"Restaurar ajustes", "Reset settings", "Restaurar ajustes", "Einstellungen zurücksetzen", "Ripristina impostazioni", "Réinitialiser les paramètres"}},
+  {"cfg.modo_seguro_nota", {"Aplica 1280×720 en ventana, 30 FPS y ajustes conservadores si el juego falla al arrancar.",
+                            "Applies 1280×720 windowed, 30 FPS and conservative settings if the game fails to start.",
+                            "Aplica 1280×720 em janela, 30 FPS e ajustes conservadores se o jogo falhar ao iniciar.",
+                            "Setzt 1280×720 im Fenster, 30 FPS und konservative Einstellungen bei Startproblemen.",
+                            "Applica 1280×720 in finestra, 30 FPS e impostazioni conservative in caso di errori all'avvio.",
+                            "Applique 1280×720 fenêtré, 30 FPS et des réglages sûrs en cas d'échec au démarrage."}},
+  {"aviso.modo_seguro", {"El arranque anterior falló: se activó el modo seguro (720p · 30 FPS).",
+                         "Previous launch failed: safe mode (720p · 30 FPS) was activated.",
+                         "O início anterior falhou: modo seguro (720p · 30 FPS) ativado.",
+                         "Vorheriger Start fehlgeschlagen: Abgesicherter Modus (720p · 30 FPS) aktiviert.",
+                         "Avvio precedente non riuscito: modalità provvisoria (720p · 30 FPS) attivata.",
+                         "Le démarrage précédent a échoué : mode sans échec (720p · 30 FPS) activé."}},
+  {"ed.sin_modulo", {"Falta el módulo compilado para esta edición",
+                     "Compiled module for this edition is missing",
+                     "Falta o módulo compilado para esta edição",
+                     "Das kompilierte Modul für diese Edition fehlt",
+                     "Manca il modulo compilato per questa edizione",
+                     "Le module compilé pour cette édition est manquant"}},
 
   // ---- Acerca de ----------------------------------------------------------------
   {"acerca.texto", {"Recompilación estática nativa de Need for Speed: Most Wanted (2005) para Xbox 360. El código "

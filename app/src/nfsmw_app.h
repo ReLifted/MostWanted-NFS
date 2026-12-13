@@ -37,6 +37,7 @@
 #include "nfsmw_video_nativo.h"  // HANG WATCHDOG - cutscene frames with FFmpeg
 #include "edicion.h"
 #include "lanzador/lanzador.h"
+#include "lanzador/perfiles.h"
 #include "lanzador/shaders.h"
 #include "lanzador/sistema.h"
 #include "lanzador/trucos.h"
@@ -96,6 +97,9 @@ class NfsmwApp : public rex::ReXApp {
     const bool por_linea = rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kCommandLine;
     juego_por_linea_ = por_linea;
     if (por_linea || !nfsmw::lanzador::DebeMostrarse() || imgui_drawer() == nullptr) {
+      if (nfsmw::perfiles::RecuperarSiFalloArranquePrevio()) {
+        rex::cvar::SaveConfig(defaults.config_path);
+      }
       rex::PathConfig paths = defaults;
       if (!por_linea) {
         const auto carpeta = nfsmw::lanzador::CarpetaGuardada(defaults.game_data_root);
@@ -115,6 +119,7 @@ class NfsmwApp : public rex::ReXApp {
           }
         }
       }
+      nfsmw::perfiles::MarcarArranquePendiente();
       return paths;
     }
     const auto config = defaults.config_path;
@@ -124,6 +129,7 @@ class NfsmwApp : public rex::ReXApp {
         nfsmw::lanzador::Lanzador::Callbacks{
             [config] { rex::cvar::SaveConfig(config); },
             [defaults, resume](std::filesystem::path carpeta) {
+              nfsmw::perfiles::MarcarArranquePendiente();
               rex::PathConfig paths = defaults;
               paths.game_data_root = std::move(carpeta);
               resume(std::move(paths));

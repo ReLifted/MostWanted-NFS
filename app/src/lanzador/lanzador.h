@@ -118,11 +118,9 @@ class Lanzador : public rex::ui::ImGuiDialog {
   // Edicion detectada de la copia elegida: el SHA-256 de su default.xex, calculado una vez por copia.
   mutable std::string edicion_juego_, edicion_clave_;
 
-  // Comprobacion de version nueva, en segundo plano al abrir.
-  std::thread hilo_version_;
-  std::atomic<bool> version_lista_{false};
+  // Aviso de recuperacion automatica en modo seguro tras un fallo de arranque previo.
+  bool recuperacion_modo_seguro_ = false;
   bool aviso_descartado_ = false;
-  std::string version_nueva_, url_version_;
 
   // Imagen de cabecera del inicio: portada.png junto al ejecutable, si el jugador la pone; sin ella no se dibuja.
   void DibujarPortada();

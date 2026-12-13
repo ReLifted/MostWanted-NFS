@@ -5,6 +5,7 @@
 #include <rex/filesystem.h>
 #include <rex/logging.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <mutex>
@@ -126,51 +127,41 @@ std::filesystem::path ElegirIso(const std::filesystem::path& inicial) { return D
 std::filesystem::path ElegirCarpeta(const std::filesystem::path& inicial) { return Dialogo(inicial, true); }
 
 void Abrir(const std::string& destino) {
+  // ReLifted offline build: only open local filesystem paths, never URLs or network schemes.
+  if (destino.empty()) return;
+  auto es_esquema_remoto = [&]() {
+    if (destino.find("://") != std::string::npos) return true;
+    std::string prefijo;
+    for (size_t i = 0; i < std::min<size_t>(destino.size(), 8); ++i)
+      prefijo.push_back(char(std::tolower(static_cast<unsigned char>(destino[i]))));
+    return prefijo.rfind("mailto:", 0) == 0 || prefijo.rfind("ms-", 0) == 0;
+  };
+  if (es_esquema_remoto()) {
+    REXLOG_WARN("[sistema] apertura externa bloqueada (modo sin red): {}", destino);
+    return;
+  }
+  std::error_code ec;
+  const std::filesystem::path ruta = DesdeUtf8(destino);
+  if (!std::filesystem::exists(ruta, ec)) {
+    if (ruta.extension().empty()) {
+      std::filesystem::create_directories(ruta, ec);
+    }
+    if (!std::filesystem::exists(ruta, ec)) return;
+  }
 #if defined(_WIN32)
-  const std::wstring w = DesdeUtf8(destino).wstring();
+  const std::wstring w = ruta.wstring();
   ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#elif defined(__ANDROID__)
-  SDL_OpenURL(destino.c_str());
 #elif defined(__linux__)
   if (fork() == 0) {
     execlp("xdg-open", "xdg-open", destino.c_str(), static_cast<char*>(nullptr));
     _exit(1);
   }
-#else
-  (void)destino;
 #endif
 }
 
-std::string DescargarTexto(const std::string& url) {
-  std::string cuerpo;
-#if defined(__ANDROID__)
-  // SDL attaches this thread to the JVM if it is not yet (the launcher's version check runs on its own thread).
-  auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-  auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
-  if (!env || !activity) return cuerpo;
-  jclass clase = env->GetObjectClass(activity);
-  if (jmethodID metodo = env->GetMethodID(clase, "httpGet", "(Ljava/lang/String;)Ljava/lang/String;")) {
-    jstring direccion = env->NewStringUTF(url.c_str());
-    auto respuesta = static_cast<jstring>(env->CallObjectMethod(activity, metodo, direccion));
-    if (respuesta && !env->ExceptionCheck()) {
-      if (const char* texto = env->GetStringUTFChars(respuesta, nullptr)) {
-        cuerpo = texto;
-        env->ReleaseStringUTFChars(respuesta, texto);
-      }
-    }
-    if (respuesta) env->DeleteLocalRef(respuesta);
-    env->DeleteLocalRef(direccion);
-  }
-  if (env->ExceptionCheck()) {
-    env->ExceptionDescribe();
-    env->ExceptionClear();
-  }
-  env->DeleteLocalRef(clase);
-  env->DeleteLocalRef(activity);
-#else
-  (void)url;
-#endif
-  return cuerpo;
+std::string DescargarTexto(const std::string&) {
+  // ReLifted offline build: network downloads are permanently disabled.
+  return {};
 }
 
 void ExportarLog() {

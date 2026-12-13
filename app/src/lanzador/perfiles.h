@@ -26,4 +26,15 @@ int Detectar();
 // original). El renderizador nativo se mantiene: no cambia lo que se ve.
 void AplicarXbox360();
 
+// Modo seguro conservador: 1280x720 ventana, 30 fps, MSAA/FXAA/RCAS apagados y sombras ligeras.
+void AplicarModoSeguro();
+
+// Guardia contra bucles de fallo de arranque por ajustes defectuosos:
+// MarcarArranquePendiente crea una marca antes de iniciar el juego; ConfirmarArranqueEstable la
+// elimina tras presentar fotogramas estables; RecuperarSiFalloArranquePrevio aplica modo seguro si
+// la marca seguia presente al abrir.
+void MarcarArranquePendiente();
+void ConfirmarArranqueEstable();
+bool RecuperarSiFalloArranquePrevio();
+
 }  // namespace nfsmw::perfiles

@@ -12,7 +12,11 @@
 #include "perfiles.h"
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
+#include <rex/logging.h>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <utility>
 
@@ -92,6 +96,61 @@ int Detectar() {
     if (igual) return p;
   }
   return kPersonalizado;
+}
+
+void AplicarModoSeguro() {
+  static constexpr std::pair<const char*, const char*> kSeguro[] = {
+      {"nfsmw_resolucion_interna", "1280x720"},
+      {"nfsmw_limite_fps", "30"},
+      {"fullscreen", "false"},
+      {"nfsmw_msaa", "apagado"},
+      {"nfsmw_antialiasing", "apagado"},
+      {"nfsmw_rcas", "apagado"},
+      {"nfsmw_sincronizacion", "automatico"},
+      {"nfsmw_sombras_corte", "150"},
+      {"nfsmw_nativo_sombras_escala", "64"},
+      {"nfsmw_sombras_sin_vegetacion", "true"},
+      {"nfsmw_reflejo_refresco", "4"},
+      {"nfsmw_cubemap_caras_max", "2"},
+      {"nfsmw_escena_detalle_minimo", "0"},
+  };
+  for (const auto& [cvar, valor] : kSeguro)
+    if (rex::cvar::GetFlagInfo(cvar) != nullptr) rex::cvar::SetFlagByName(cvar, valor);
+  REXLOG_INFO("[modo_seguro] ajustes conservadores aplicados (1280x720 ventana, 30 fps)");
+}
+
+namespace {
+std::filesystem::path MarcaArranque() {
+  const auto exe = rex::filesystem::GetExecutableFolder();
+  return exe.empty() ? std::filesystem::path() : exe / "nfsmw_arranque_pendiente.flag";
+}
+}  // namespace
+
+void MarcarArranquePendiente() {
+  const auto ruta = MarcaArranque();
+  if (ruta.empty()) return;
+  std::ofstream out(ruta, std::ios::binary | std::ios::trunc);
+  if (out) out << "pending\n";
+}
+
+void ConfirmarArranqueEstable() {
+  const auto ruta = MarcaArranque();
+  if (ruta.empty()) return;
+  std::error_code ec;
+  if (std::filesystem::remove(ruta, ec)) {
+    REXLOG_INFO("[modo_seguro] arranque confirmado estable; marca retirada");
+  }
+}
+
+bool RecuperarSiFalloArranquePrevio() {
+  const auto ruta = MarcaArranque();
+  if (ruta.empty()) return false;
+  std::error_code ec;
+  if (!std::filesystem::exists(ruta, ec)) return false;
+  std::filesystem::remove(ruta, ec);
+  AplicarModoSeguro();
+  REXLOG_WARN("[modo_seguro] el arranque anterior no llego a presentar fotogramas estables; se activa modo seguro");
+  return true;
 }
 
 }  // namespace nfsmw::perfiles

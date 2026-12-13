@@ -599,14 +599,17 @@ Lanzador::Lanzador(rex::ui::ImGuiDrawer* drawer, std::filesystem::path juego_por
 #if !defined(__ANDROID__)
   if (callbacks_.pantalla_completa) callbacks_.pantalla_completa(false);
 #endif
-  // ReLifted offline build: no background update check thread.
-  version_lista_ = true;
+  // Comprueba si el arranque anterior fallo antes de presentar fotogramas estables.
+  recuperacion_modo_seguro_ = perfiles::RecuperarSiFalloArranquePrevio();
+  if (recuperacion_modo_seguro_) {
+    pantalla_completa_ = false;
+    if (callbacks_.guardar) callbacks_.guardar();
+  }
 }
 
 Lanzador::~Lanzador() {
   cancelar_ = true;
   if (hilo_.joinable()) hilo_.join();
-  if (hilo_version_.joinable()) hilo_version_.join();
 }
 
 Lanzador::Estado Lanzador::EstadoJuego() const {
@@ -948,31 +951,20 @@ void Lanzador::OnDraw(ImGuiIO& io) {
   ImGui::PopStyleVar(7);
 }
 
-// Aviso de version nueva, arriba de cualquier pagina hasta que se descarte.
+// Aviso de recuperacion automatica en modo seguro tras un fallo de arranque previo.
 void Lanzador::DibujarAviso(float ancho) {
-  if (!version_lista_ || aviso_descartado_) return;
-  std::string version, url;
-  {
-    std::lock_guard<std::mutex> l(mutex_);
-    version = version_nueva_;
-    url = url_version_;
-  }
-  if (version.empty()) return;
+  if (!recuperacion_modo_seguro_ || aviso_descartado_) return;
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const float alto = S(58);
   dl->AddRectFilled(p, ImVec2(p.x + ancho, p.y + alto), kTarjeta, S(6));
   dl->AddRect(p, ImVec2(p.x + ancho, p.y + alto), kResalte, S(6));
-  const std::string texto = std::string(T("act.nueva")) + ": " + version + "   (" + T("act.tienes") + " " +
-                            actualizacion::VersionActual() + ")";
   Fuente(true, 16);
-  dl->AddText(ImVec2(p.x + S(18), p.y + (alto - ImGui::GetFontSize()) * 0.5f), kTexto, texto.c_str());
+  dl->AddText(ImVec2(p.x + S(18), p.y + (alto - ImGui::GetFontSize()) * 0.5f), kTexto, T("aviso.modo_seguro"));
   ImGui::PopFont();
   const ImVec2 tam(S(150), S(38));
   ImGui::SetCursorScreenPos(ImVec2(p.x + ancho - S(10) - tam.x, p.y + (alto - tam.y) * 0.5f));
   if (Boton(ConId(T("btn.seguir"), "seguir").c_str(), false, tam)) aviso_descartado_ = true;
-  ImGui::SetCursorScreenPos(ImVec2(p.x + ancho - S(20) - 2 * tam.x, p.y + (alto - tam.y) * 0.5f));
-  if (Boton(ConId(T("btn.descargar"), "descargar").c_str(), true, tam)) sistema::Abrir(url);
   ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + alto + S(16)));
   ImGui::Dummy(ImVec2(0, 0));
 }
@@ -1216,8 +1208,17 @@ void Lanzador::DibujarInicio() {
     if (!CarpetaJuego().empty()) {
       const std::string ed = EdicionJuego();
       Fila(T("estado.edicion"));
-      if (ed.empty()) TextoColor(kAviso, T("ed.desconocida"));
-      else TextoColor(kTexto, edicion::Nombre(ed));
+      if (ed.empty()) {
+        TextoColor(kAviso, T("ed.desconocida"));
+      } else {
+        std::error_code ec;
+        const auto mod = edicion::Modulo(edicion::Familia(ed));
+        if (!std::filesystem::is_regular_file(mod, ec)) {
+          TextoColor(kAviso, (std::string(edicion::Nombre(ed)) + "  ·  " + T("ed.sin_modulo")).c_str());
+        } else {
+          TextoColor(kTexto, edicion::Nombre(ed));
+        }
+      }
     }
 
     Fila(T("estado.shaders"));
@@ -1877,6 +1878,20 @@ void Lanzador::DibujarConfig() {
       ArrancarTarea(Tarea::kShaders);
     }
     Nota(T("cfg.shaders_nota"));
+  }
+  {
+    Tarjeta t(T("cfg.recuperacion"));
+    if (Boton(ConId(T("btn.modo_seguro"), "modo_seguro").c_str(), false, ImVec2(S(280), S(42)))) {
+      perfiles::AplicarModoSeguro();
+      pantalla_completa_ = false;
+      if (callbacks_.guardar) callbacks_.guardar();
+    }
+    ImGui::SameLine(0, S(10));
+    if (Boton(ConId(T("btn.restaurar_ajustes"), "restaurar_ajustes").c_str(), false, ImVec2(S(220), S(42)))) {
+      perfiles::AplicarXbox360();
+      if (callbacks_.guardar) callbacks_.guardar();
+    }
+    Nota(T("cfg.modo_seguro_nota"));
   }
   {
     Tarjeta t(T("cfg.carpetas"));

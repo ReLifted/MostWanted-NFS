@@ -29,6 +29,8 @@
 //   shaders that reach the ring.
 
 #include "nfsmw_nativo_sistema.h"
+
+#include "lanzador/perfiles.h"
 #include "edicion.h"
 
 #include "nfsmw_esperas_tiron.h"
@@ -3538,6 +3540,9 @@ class SistemaGraficoNativo final : public rex::system::IGraphicsSystem {
   void Presentar() {
     const uint64_t swap = swaps_.fetch_add(1, std::memory_order_relaxed) + 1;
     g_swaps_nativos.fetch_add(1, std::memory_order_relaxed);
+    if (swap == 15) {
+      nfsmw::perfiles::ConfirmarArranqueEstable();
+    }
     contador_.fetch_add(1, std::memory_order_relaxed);
     if (!presenter_) {
       return;

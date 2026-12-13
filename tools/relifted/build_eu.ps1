@@ -109,6 +109,7 @@ cmake -S "$worktree\app" -B "$buildDir" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_C_FLAGS="-march=x86-64-v2" -DCMAKE_CXX_FLAGS="-march=x86-64-v2" ^
   -DREXSDK_DIR="$sdkMerged" ^
   -DREXGLUE_USE_VULKAN=ON ^
+  -DREXGLUE_ENABLE_TRACY=OFF ^
   -DNFSMW_BUILD_LAUNCHER=OFF ^
   -DNFSMW_EDICION=eu ^
   -DNFSMW_VERSION=0.1.0-relifted ^
