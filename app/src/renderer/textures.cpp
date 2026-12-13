@@ -451,6 +451,8 @@ bool TextureCache::Upload(Texture& texture, const xenos::xe_gpu_texture_fetch_t&
     return false;
   }
   std::vector<VkBufferImageCopy> regions;
+  regions.reserve(texture.levels);
+  VkBuffer upload_buffer = VK_NULL_HANDLE;
   for (uint32_t level = 0; level < texture.levels; ++level) {
     const uint32_t level_width = std::max(width >> level, 1u);
     const uint32_t level_height = std::max(height >> level, 1u);
@@ -490,10 +492,12 @@ bool TextureCache::Upload(Texture& texture, const xenos::xe_gpu_texture_fetch_t&
       REXLOG_WARN("[renderer] texture level of {} bytes does not fit in the frame's upload memory", upload_bytes);
       return false;
     }
-    if (decode) {
-      compressed_.resize(size_t(level_bytes));
-    }
-    uint8_t* const gathered = decode ? compressed_.data() : allocation.data;
+    // Vulkan staging can be write-combined. A read/modify/write endian pass there
+    // stalls on every cache line. Untile and byte-swap in reusable CPU memory,
+    // then write each mip to the upload buffer in one forward copy.
+    const bool stage = decode || (format.endian_unit && uint32_t(endian) != 0);
+    if (stage) compressed_.resize(size_t(level_bytes));
+    uint8_t* const gathered = stage ? compressed_.data() : allocation.data;
     uint8_t* dest = gathered;
     for (uint32_t layer = 0; layer < layers; ++layer) {
       const uint8_t* layer_source = physical + level_address + size_t(layer) * guest_level.array_slice_stride_bytes;
@@ -544,6 +548,8 @@ bool TextureCache::Upload(Texture& texture, const xenos::xe_gpu_texture_fetch_t&
     }
     if (decode) {
       DecodeBlocks(format.decode, gathered, blocks_x, blocks_y, level_depth * layers, allocation.data);
+    } else if (stage) {
+      std::memcpy(allocation.data, gathered, size_t(level_bytes));
     }
     VkBufferImageCopy region{};
     region.bufferOffset = allocation.offset;
@@ -552,10 +558,13 @@ bool TextureCache::Upload(Texture& texture, const xenos::xe_gpu_texture_fetch_t&
     region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, layers};
     region.imageExtent = {level_width, level_height, level_depth};
     regions.push_back(region);
-    context_.fn().vkCmdCopyBufferToImage(commands, allocation.buffer, texture.image, VK_IMAGE_LAYOUT_GENERAL, 1,
-                                         &regions.back());
+    // All allocations come from this frame slot's single upload buffer.
+    upload_buffer = allocation.buffer;
   }
-  return !regions.empty();
+  if (regions.empty()) return false;
+  context_.fn().vkCmdCopyBufferToImage(commands, upload_buffer, texture.image, VK_IMAGE_LAYOUT_GENERAL,
+                                       uint32_t(regions.size()), regions.data());
+  return true;
 }
 
 VkImageView TextureCache::ViewFor(Texture& texture, uint32_t swizzle, const HostFormat& format) {

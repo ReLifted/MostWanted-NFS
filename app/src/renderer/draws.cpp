@@ -1,4 +1,5 @@
 #include "draws.h"
+#include "display.h"
 
 #include "endian.h"
 #include "frame_stats.h"
@@ -25,6 +26,7 @@
 #define XXH_INLINE_ALL
 #include <xxhash.h>
 
+REXCVAR_DECLARE(int32_t, nfsmw_fov);
 REXCVAR_DEFINE_BOOL(nfsmw_recortar_pasadas, true, "Graficos",
                     "Renderizador Vulkan 1.1: el area de cada pasada cubre solo lo que el juego dibuja en sus "
                     "destinos (en una GPU de movil ahorra la carga y el guardado de lo que nadie dibuja); false = "
@@ -477,7 +479,7 @@ void Draws::ComputeFraming(const GuestRegisters& r, Framing& out) const {
     x1 += window_x;
     y1 += window_y;
   }
-  if (s < 1.0f) {
+  if (s != 1.0f) {
     x0 = int32_t(std::floor(float(x0) * s));
     y0 = int32_t(std::floor(float(y0) * s));
     x1 = int32_t(std::ceil(float(x1) * s));
@@ -1060,7 +1062,26 @@ bool Draws::Draw(const nativo::PeticionDibujo& request) {
   }
   ApplyFraming(commands, framing_);
   const VkViewport& viewport = framing_.viewport;
-  const float* ndc = framing_.ndc;
+  float ndc[4];
+  std::memcpy(ndc, framing_.ndc, sizeof(ndc));
+  // Keep the 16:9 HUD centered independently of the camera zoom.
+  if (Stats().tracing() && ps && viewport.width >= pass_.width * .98f) {
+    Stats().Trace("    view {}x{} VS{} {:016X} PS{} depth={} clip={} count={}", viewport.width, viewport.height,
+                  request.vs->numero, request.vs->huella, ps->numero, depth_control & 2,
+                  !(r[gr::XE_GPU_REG_PA_CL_CLIP_CNTL] & (1u << 16)), initiator >> 16);
+  }
+  if (display::driving && !(r[gr::XE_GPU_REG_PA_CL_CLIP_CNTL] & (1u << 16)) &&
+      viewport.width >= pass_.width * .98f &&
+      std::abs(std::abs(viewport.height) * 16.f - viewport.width * 9.f) < 32.f) {
+    const bool depth_test = (depth_control & 2) != 0;
+    if (depth_test) {
+      const float fov = 100.f / REXCVAR_GET(nfsmw_fov);
+      ndc[0] *= fov * display::HorizontalScale(display::aspect_width);
+      ndc[1] *= fov;
+    } else if (display::IsHud(request.vs->huella, depth_test)) {
+      ndc[0] *= display::HorizontalScale(display::aspect_width);
+    }
+  }
 
   // Shared block (SharedBlockV11).
   const uint32_t booleans = (r[kBooleanConstantsRegister] & 0xFFFF) | ((r[kBooleanConstantsRegister + 4] & 0xFFFF) << 16);

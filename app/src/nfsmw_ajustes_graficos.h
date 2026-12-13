@@ -58,6 +58,13 @@ int ResplandorCielo();
 // nfsmw_tratamiento_visual: 0 original, 1 suave, 2 apagado (lock-free: it can be checked on every draw).
 int TratamientoVisual();
 
+// nfsmw_aspecto: "auto", "16:9", "21:9", "32:9" (lock-free: read every frame at swap boundary).
+std::string_view AspectoSeleccionado();
+
+// Resolves "automatico" to a concrete WxH string for PC using the detected monitor size.
+// Explicit resolutions (e.g. "1920x1080", "3840x2160") are returned unchanged.
+std::string ResolucionEfectiva(std::string_view valor, uint32_t monitor_w = 0, uint32_t monitor_h = 0);
+
 // Registers the change notifications for the live Graphics settings (post-processing, antialiasing, sky glow
 // and the color filter), once at startup.
 void VigilarAjustesEnVivo();
@@ -79,8 +86,9 @@ inline bool ResolucionAlta(const std::string& valor, uint32_t& ancho, uint32_t& 
   unsigned w = 0, h = 0;
   if (std::sscanf(valor.c_str(), "%ux%u", &w, &h) != 2 || h == 720 || h < 360 || w % 32 != 0 || w * 9 < h * 15)
     return false;
-  ancho = w;
-  alto = h;
+  const bool host4k = w == 3840 && h == 2160;
+  ancho = host4k ? 1920 : w;
+  alto = host4k ? 1080 : h;
   return true;
 }
 

@@ -38,13 +38,15 @@ constexpr uint32_t kShadowSide = 1600;
 float ScaleFor(uint32_t pitch) {
   static const float shadow_scale =
       float(std::clamp(REXCVAR_GET(nfsmw_nativo_sombras_escala), 50, 100)) / 100.0f;
+  static const bool host4k = rex::cvar::GetFlagByName("nfsmw_resolucion_interna") == "3840x2160";
+  if (host4k && pitch == 1920) return 2.f;
   return pitch == kShadowSide ? shadow_scale : 1.0f;
 }
 
 // A side scaled to a whole number of 16-pixel units (an exact multiple keeps the 8-pixel resolve alignment
 // whole in the image).
 uint32_t ScaledSide(uint32_t side, float scale) {
-  return scale >= 1.0f ? side : std::max<uint32_t>(64, (uint32_t(std::lround(float(side) * scale)) + 15) & ~15u);
+  return scale == 1.0f ? side : std::max<uint32_t>(64, (uint32_t(std::lround(float(side) * scale)) + 15) & ~15u);
 }
 
 constexpr VkFormat kColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
@@ -159,7 +161,7 @@ void RenderTargets::LearnScenePitch(uint32_t pitch) {
   scene_pitch_ = pitch;
   auto drop = [&](std::unordered_map<uint64_t, Image>& targets) {
     for (auto it = targets.begin(); it != targets.end();) {
-      if (it->second.width == pitch && it->second.samples != multisample_) {
+      if (it->second.pitch == pitch && it->second.samples != multisample_) {
         DestroyImageLater(it->second);
         it = targets.erase(it);
       } else {
@@ -545,7 +547,7 @@ void RenderTargets::Copy(VkCommandBuffer commands, const nativo::RegistrosCopia&
         dest_rows = rect_rows;
       }
     }
-    if (scale < 1.0f) {
+    if (scale != 1.0f) {
       x0 = int32_t(std::floor(float(x0) * scale));
       y0 = int32_t(std::floor(float(y0) * scale));
       x1 = int32_t(std::ceil(float(x1) * scale));
@@ -674,7 +676,7 @@ void RenderTargets::Copy(VkCommandBuffer commands, const nativo::RegistrosCopia&
       }
       ++texture->write_count;
       // Written back only at the game's own scale (a scaled image has other dimensions than guest memory).
-      if (!from_depth && scale >= 1.0f && written_width && written_height &&
+      if (!from_depth && scale == 1.0f && written_width && written_height &&
           uint64_t(written_width) * written_height <= kMaxReadbackTexels) {
         Barrier(context_, commands);
         QueueReadback(commands, *texture, r, base, dx, dy, written_width, written_height);

@@ -1,4 +1,6 @@
+#include "live_stats.h"
 #include "vulkan_renderer.h"
+#include "display.h"
 
 #include "draws.h"
 #include "frame_stats.h"
@@ -11,9 +13,11 @@
 #include "vulkan_context.h"
 
 #include "../nfsmw_nativo_ganchos.h"
+#include "../nfsmw_ajustes_graficos.h"
 #include "../nfsmw_nativo_shaders.h"
 
 #include <rex/cvar.h>
+#include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/filesystem.h>
 #include <rex/thread.h>
 #include <rex/logging.h>
@@ -30,7 +34,13 @@
 #include <windows.h>
 #endif
 
-REXCVAR_DEFINE_STRING(nfsmw_msaa, "apagado", "Graficos",
+#if REX_PLATFORM_SWITCH || REX_PLATFORM_ANDROID
+#define NFSMW_MSAA_DEFAULT "apagado"
+#else
+#define NFSMW_MSAA_DEFAULT "2x"
+#endif
+
+REXCVAR_DEFINE_STRING(nfsmw_msaa, NFSMW_MSAA_DEFAULT, "Graficos",
                       "MSAA de la escena: apagado, 2x, 4x u "
                       "8x. La Xbox 360 dibujaba la escena con 4x. Cuesta GPU; se puede combinar con FXAA")
     .allowed({"apagado", "2x", "4x", "8x"})
@@ -134,6 +144,10 @@ class VulkanRenderer final : public nativo::DestinosNativos {
       }
     }
     const ResolvedTexture* front_buffer = render_targets_.Resolved(base);
+    if (front_buffer) {
+      live::width.store(front_buffer->image.width, std::memory_order_relaxed);
+      live::height.store(front_buffer->image.height, std::memory_order_relaxed);
+    }
     if (!front_buffer && !warned_no_front_buffer_) {
       warned_no_front_buffer_ = true;
       REXLOG_WARN("[renderer] swap of {:08X} without a resolved texture", base);
@@ -148,6 +162,8 @@ class VulkanRenderer final : public nativo::DestinosNativos {
     const uint64_t present_ns = Nanoseconds(present_start, Clock::now());
     frame_.present_ns += present_ns;
     report_.submit_ns += present_ns;
+    display::NextFrame(ajustes::AspectoSeleccionado(),
+                       rex::input::mnk::GetInputContext() == rex::input::mnk::InputContext::kDriving);
     draws_.FrameSubmitted();
     textures_.EndFrame();
     StartMaintenance();
@@ -338,6 +354,8 @@ class VulkanRenderer final : public nativo::DestinosNativos {
     frame_.gpu_wait_ns = frames_.TakeWaitNs();
     if (report_.last_frame != Clock::time_point{}) {
       const uint64_t frame_ns = Nanoseconds(report_.last_frame, now);
+      live::interval_ns.store(frame_ns, std::memory_order_relaxed);
+      live::cpu_ns.store(frame_.draw_ns, std::memory_order_relaxed);
       report_.worst_frame_ns = std::max(report_.worst_frame_ns, frame_ns);
       if (frame_ns > 40'000'000) {
         ++report_.slow_frames;

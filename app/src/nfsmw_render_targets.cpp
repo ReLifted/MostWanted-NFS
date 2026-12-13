@@ -136,7 +136,8 @@ struct TamanoAlto {
 };
 TamanoAlto TamanoModoAlto() {
   uint32_t ancho = 0, alto = 0;
-  if (nfsmw::ajustes::ResolucionAlta(REXCVAR_GET(nfsmw_resolucion_interna), ancho, alto)) return {ancho, alto};
+  const std::string efectiva = nfsmw::ajustes::ResolucionEfectiva(REXCVAR_GET(nfsmw_resolucion_interna));
+  if (nfsmw::ajustes::ResolucionAlta(efectiva, ancho, alto)) return {ancho, alto};
   return {1920, 1080};
 }
 #define kAncho1080p (TamanoModoAlto().ancho)
@@ -316,6 +317,7 @@ uint32_t ModoQueToca() {
   const int pestillo = g_salida_latch.load(std::memory_order_acquire);
   if (pestillo >= 0) {
     const uint32_t quiero = pestillo > 0 ? kModo1080p : kModoSinAa;
+#if REX_PLATFORM_SWITCH
     // Only once: if Reverse-NX asks for the opposite, say so. The game's output is already created and
     // cannot change on the fly, so neither can the internal resolution: a restart is needed.
     static std::atomic<bool> avisado{false};
@@ -329,11 +331,13 @@ uint32_t ModoQueToca() {
                     pestillo > 0 ? "1920x1080" : "1280x720");
       }
     }
+#endif
     return quiero;
   }
   const std::string r = REXCVAR_GET(nfsmw_resolucion_interna);
+  const std::string efectiva = nfsmw::ajustes::ResolucionEfectiva(r);
   uint32_t ancho = 0, alto = 0;
-  if (nfsmw::ajustes::ResolucionAlta(r, ancho, alto)) {
+  if (nfsmw::ajustes::ResolucionAlta(efectiva, ancho, alto)) {
     return kModo1080p;
   }
   if (r == "automatico") {
@@ -365,10 +369,12 @@ void ForzarModoSinAa(uint8_t* base) {
   }
   Escribir32(base, obj, quiero);
   if (g_modo_puesto.exchange(quiero, std::memory_order_relaxed) != quiero) {
-    REXLOG_INFO("[resolucion] {} ({}): modo {}", quiero == kModo1080p ? "1920x1080" : "1280x720",
-                EnSobremesa() ? "sobremesa" : "portatil", quiero);
+    const uint32_t rw = quiero == kModo1080p ? kAncho1080p : 1280;
+    const uint32_t rh = quiero == kModo1080p ? kVisible1080p : 720;
+    REXLOG_INFO("[resolucion] {}x{} ({}): modo {}", rw, rh,
+                EnSobremesa() ? "sobremesa" : "pc/portatil", quiero);
 #if REX_PLATFORM_SWITCH
-    RexSwitchPerfResolution(quiero == kModo1080p ? kAncho1080p : 1280, quiero == kModo1080p ? kVisible1080p : 720);
+    RexSwitchPerfResolution(rw, rh);
 #endif
   }
 }
@@ -410,7 +416,9 @@ void ImponerTamanoDeSalida(uint8_t* base, const char* donde) {
       // 0 does not mean "1280x720": nothing is touched and the game picks the size, which with 1024x576 is
       // not 720p.
       REXLOG_INFO("[resolucion] salida del juego al arrancar: {} ({})",
-                  quiero ? "1920x1080, impuesta" : "la que elija el juego", donde);
+                  quiero ? (std::to_string(kAncho1080p) + "x" + std::to_string(kVisible1080p) + ", impuesta")
+                         : std::string("la que elija el juego"),
+                  donde);
     } else {
       quiero = esperado;
     }

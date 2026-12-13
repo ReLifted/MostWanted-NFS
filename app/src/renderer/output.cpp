@@ -1,4 +1,5 @@
 #include "output.h"
+#include "display.h"
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -331,6 +332,11 @@ bool Output::Present(rex::ui::Presenter* presenter, const Image& source, uint32_
   if (!presenter || !source.sample_view || source.depth) {
     return false;
   }
+  static const bool host4k = rex::cvar::GetFlagByName("nfsmw_resolucion_interna") == "3840x2160";
+  if (host4k && source.width == 3840) {
+    width = 3840;
+    height = 2160;
+  }
   width = std::min(width ? width : source.width, source.width);
   height = std::min(height ? height : source.height, source.height);
   // Post-processing settings changed in the menu (an atomic counter; the cvars are only read then).
@@ -347,7 +353,7 @@ bool Output::Present(rex::ui::Presenter* presenter, const Image& source, uint32_
   const auto start = Clock::now();
   auto mark = start;
   bool drawn = false;
-  presenter->RefreshGuestOutput(width, height, 1280, 720, [&](rex::ui::Presenter::GuestOutputRefreshContext& base) {
+  presenter->RefreshGuestOutput(width, height, display::aspect_width, 720, [&](rex::ui::Presenter::GuestOutputRefreshContext& base) {
     const auto entered = Clock::now();
     timing_.before_ns += ns(mark, entered);
     auto& refresh = static_cast<VulkanPresenter::VulkanGuestOutputRefreshContext&>(base);

@@ -3,9 +3,11 @@
 #include "nfsmw_ajustes_graficos.h"
 
 #include "nfsmw_nativo_sistema.h"
+#include "renderer/display.h"
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/platform.h>
 #include <rex/ui/overlay/settings_overlay.h>
 
 #include <atomic>
@@ -98,10 +100,15 @@ REXCVAR_DEFINE_STRING(nfsmw_sincronizacion, "automatico", "Graficos",
     .allowed({"automatico", "apagada", "activada", "triple"})
     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_STRING(nfsmw_aspecto, "auto", "Graficos",
+                      "Display aspect ratio while driving: auto matches window up to 32:9, or lock to 16:9 / 21:9 / 32:9")
+    .allowed({"auto", "16:9", "21:9", "32:9"});
+REXCVAR_DEFINE_INT32(nfsmw_fov, 100, "Graficos", "Perspective field of view scale (%)").range(75, 135);
+
 REXCVAR_DEFINE_STRING(nfsmw_limite_fps, "60", "Graficos",
                       "FPS maximos del juego. 120 e ilimitado son experimentales: el vblank del juego se dispara a 120 Hz o sin tope (1000 Hz). 60: sin limite propio (el juego va al ritmo de un vblank de 60 Hz). 30: "
                       "ritmo fijo de 30 FPS, sin altibajos, con el juego a su velocidad. Se aplica al reiniciar")
-    .allowed({"30", "60", "120", "ilimitado"})
+    .allowed({"30", "60", "120", "144", "ilimitado"})
     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 
 /*
@@ -206,6 +213,7 @@ std::atomic<uint64_t> g_version_posproceso{1};
 std::atomic<bool> g_fxaa{false};
 std::atomic<int> g_resplandor_cielo{0};  // 0 original, 1 natural, 2 soft
 std::atomic<int> g_tratamiento_visual{0};  // 0 original, 1 soft, 2 off
+std::atomic<int> g_aspecto{0};  // 0 auto, 1 16:9, 2 21:9, 3 32:9
 
 constexpr const char* kCvarsPosproceso[] = {
     "nfsmw_posproceso",           "nfsmw_posproceso_brillo",      "nfsmw_posproceso_contraste",
@@ -221,6 +229,11 @@ int ModoResplandor(std::string_view valor) {
 // nfsmw_tratamiento_visual: 0 original, 1 suave, 2 apagado.
 int ModoTratamiento(std::string_view valor) {
   return valor == "suave" ? 1 : valor == "apagado" ? 2 : 0;
+}
+
+// nfsmw_aspecto: 0 auto, 1 16:9, 2 21:9, 3 32:9.
+int ModoAspecto(std::string_view valor) {
+  return valor == "16:9" ? 1 : valor == "21:9" ? 2 : valor == "32:9" ? 3 : 0;
 }
 
 float Numero(const char* nombre, float por_defecto) {
@@ -267,14 +280,7 @@ void AplicarAjustesGraficos() {
   // almost nothing, and with that video mode the start of the story mode never loads the city: the track streamer
   // stops after the first section of zone 318, every time. The 16:9 sizes now go through the render target table
   // like the high ones (ResolucionAlta); the 4:3 640x480 has no equivalent there and means 1280x720.
-  // 4K does not fit in the console's memory: the game sizes four 32 MB screen surfaces (front buffer and scene
-  // targets, 3840x2176) from the resolution in its 512 MB of physical memory, next to a fixed 345 MB streaming pool,
-  // and then the shadow maps find no room and it crashes at startup. 2560x1440 is the largest that fits with margin.
-  if (resolucion == "3840x2160") {
-    REXLOG_WARN("[ajustes] resolucion interna 3840x2160 no cabe en la memoria del juego: se usa 2560x1440");
-    resolucion = "2560x1440";
-    rex::cvar::SetFlagByName("nfsmw_resolucion_interna", resolucion);
-  }
+  // At 4K the guest still allocates a 1080p scene. Vulkan doubles both axes.
   if (resolucion == "640x480") {
     REXLOG_WARN("[ajustes] resolucion interna {} ya no se aplica (rompe el modo historia): se usa 1280x720",
                 resolucion);
@@ -289,8 +295,9 @@ void AplicarAjustesGraficos() {
   // would grow with it was tried and does not work: the front buffer is registered earlier and stays at
   // 1280x720.
   uint32_t ancho_alto = 0, alto_alto = 0;
-  const bool interno_1080p = ResolucionAlta(resolucion, ancho_alto, alto_alto) || resolucion == "automatico";
-  const std::string modo_video = interno_1080p ? std::string("1280x720") : resolucion;
+  const std::string efectiva = ResolucionEfectiva(resolucion);
+  const bool interno_1080p = ResolucionAlta(efectiva, ancho_alto, alto_alto) || resolucion == "automatico";
+  const std::string modo_video = interno_1080p ? std::string("1280x720") : efectiva;
   const size_t x = modo_video.find('x');
   if (x != std::string::npos) {
     Poner("video_mode_width", modo_video.substr(0, x));
@@ -307,21 +314,27 @@ void AplicarAjustesGraficos() {
   RexSwitchPerfIntervaloSwap(unsigned(REXCVAR_GET(nfsmw_intervalo_swap)));
 #endif
   // Presentation mode, through the presenter's own switches: it takes the first allowed of immediate, mailbox,
-  // FIFO relaxed and FIFO. "automatico" leaves each platform's defaults.
+  // FIFO relaxed and FIFO. On PC, "automatico" defaults to triple buffering (mailbox with FIFO fallback) to
+  // eliminate screen tearing without FIFO stutter; on Switch it leaves the console defaults alone.
   const std::string sincronizacion = REXCVAR_GET(nfsmw_sincronizacion);
-  if (sincronizacion != "automatico") {
-    const bool apagada = sincronizacion == "apagada";
+#if REX_PLATFORM_SWITCH
+  const std::string sync_efectiva = sincronizacion;
+#else
+  const std::string sync_efectiva = sincronizacion == "automatico" ? std::string("triple") : sincronizacion;
+#endif
+  if (sync_efectiva != "automatico") {
+    const bool apagada = sync_efectiva == "apagada";
     Poner("vulkan_allow_present_mode_immediate", apagada ? "true" : "false");
-    Poner("vulkan_allow_present_mode_mailbox", sincronizacion == "triple" ? "true" : "false");
+    Poner("vulkan_allow_present_mode_mailbox", sync_efectiva == "triple" ? "true" : "false");
     Poner("vulkan_allow_present_mode_fifo_relaxed", "false");
-    REXLOG_INFO("[ajustes] sincronizacion vertical: {}", sincronizacion);
+    REXLOG_INFO("[ajustes] sincronizacion vertical: {} ({})", sincronizacion, sync_efectiva);
   }
   Poner("resolution", "");  // empty preset: the width and height above apply
   const std::string limite = REXCVAR_GET(nfsmw_limite_fps);
-  Poner("video_mode_refresh_rate", limite == "30" ? "30" : limite == "120" ? "120" : limite == "ilimitado" ? "1000" : "60");
-  REXLOG_INFO("[ajustes] resolucion interna {} y limite de FPS {}: modo de video {}x{} a {} Hz", resolucion, limite,
-              rex::cvar::GetFlagByName("video_mode_width"), rex::cvar::GetFlagByName("video_mode_height"),
-              rex::cvar::GetFlagByName("video_mode_refresh_rate"));
+  Poner("video_mode_refresh_rate", limite == "30" ? "30" : limite == "144" ? "144" : limite == "120" ? "120" : limite == "ilimitado" ? "1000" : "60");
+  REXLOG_INFO("[ajustes] resolucion interna {} ({}) y limite de FPS {}: modo de video {}x{} a {} Hz", resolucion,
+              efectiva, limite, rex::cvar::GetFlagByName("video_mode_width"),
+              rex::cvar::GetFlagByName("video_mode_height"), rex::cvar::GetFlagByName("video_mode_refresh_rate"));
 #if REX_PLATFORM_SWITCH
   {
     // The overlay shows the resolution the game draws at, so with the 1080p internal mode it has to be
@@ -422,6 +435,36 @@ int TratamientoVisual() {
   return g_tratamiento_visual.load(std::memory_order_relaxed);
 }
 
+std::string_view AspectoSeleccionado() {
+  switch (g_aspecto.load(std::memory_order_relaxed)) {
+    case 1:
+      return "16:9";
+    case 2:
+      return "21:9";
+    case 3:
+      return "32:9";
+    default:
+      return "auto";
+  }
+}
+
+std::string ResolucionEfectiva(std::string_view valor, uint32_t monitor_w, uint32_t monitor_h) {
+  if (valor != "automatico") {
+    return std::string(valor);
+  }
+#if REX_PLATFORM_SWITCH
+  return "automatico";
+#else
+  if (monitor_h == 0) {
+    const auto mon = nfsmw::renderer::display::MonitorSize();
+    monitor_w = mon.width;
+    monitor_h = mon.height;
+  }
+  const auto res = nfsmw::renderer::display::ResolveAutoInternalResolution(monitor_w, monitor_h);
+  return std::to_string(res.width) + "x" + std::to_string(res.height);
+#endif
+}
+
 void VigilarAjustesEnVivo() {
   // The notification arrives with the registry lock held (SetFlagFromSource): only atomics are touched.
   for (const char* nombre : kCvarsPosproceso) {
@@ -434,7 +477,7 @@ void VigilarAjustesEnVivo() {
     g_fxaa.store(valor == "fxaa", std::memory_order_relaxed);
   });
   g_resplandor_cielo.store(ModoResplandor(rex::cvar::GetFlagByName("nfsmw_resplandor_cielo")),
-                          std::memory_order_relaxed);
+                           std::memory_order_relaxed);
   rex::cvar::RegisterChangeCallback("nfsmw_resplandor_cielo", [](std::string_view, std::string_view valor) {
     g_resplandor_cielo.store(ModoResplandor(valor), std::memory_order_relaxed);
   });
@@ -442,6 +485,10 @@ void VigilarAjustesEnVivo() {
                              std::memory_order_relaxed);
   rex::cvar::RegisterChangeCallback("nfsmw_tratamiento_visual", [](std::string_view, std::string_view valor) {
     g_tratamiento_visual.store(ModoTratamiento(valor), std::memory_order_relaxed);
+  });
+  g_aspecto.store(ModoAspecto(rex::cvar::GetFlagByName("nfsmw_aspecto")), std::memory_order_relaxed);
+  rex::cvar::RegisterChangeCallback("nfsmw_aspecto", [](std::string_view, std::string_view valor) {
+    g_aspecto.store(ModoAspecto(valor), std::memory_order_relaxed);
   });
 }
 

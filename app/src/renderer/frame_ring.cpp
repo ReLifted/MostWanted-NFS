@@ -1,3 +1,4 @@
+#include "live_stats.h"
 #include "frame_ring.h"
 
 #include <algorithm>
@@ -165,7 +166,9 @@ void FrameRing::WaitSlot(Slot& slot) {
       const uint32_t bits = context_.timestamp_bits();
       const uint64_t mask = bits >= 64 ? ~0ull : (1ull << bits) - 1;
       const double period = context_.timestamp_period_ns();
-      gpu_ns_ += uint64_t(double((ticks[slot.marks - 1] - ticks[0]) & mask) * period);
+      const uint64_t elapsed = uint64_t(double((ticks[slot.marks - 1] - ticks[0]) & mask) * period);
+      live::gpu_ns.store(elapsed, std::memory_order_relaxed);
+      gpu_ns_ += elapsed;
       ++gpu_frames_;
       for (uint32_t i = 1; i < slot.marks; ++i) {
         GpuSegment& segment = gpu_segments_[slot.labels[i]];
