@@ -131,6 +131,10 @@ class Lanzador : public rex::ui::ImGuiDialog {
   bool recuperacion_modo_seguro_ = false;
   bool aviso_descartado_ = false;
 
+  // Logo de cabecera (monograma RL embebido).
+  std::unique_ptr<rex::ui::ImmediateTexture> logo_;
+  bool logo_leido_ = false;
+
   // Imagen de cabecera del inicio: portada.png junto al ejecutable, si el jugador la pone; por defecto usa la ilustracion vectorial.
   void DibujarPortada();
   std::unique_ptr<rex::ui::ImmediateTexture> portada_;

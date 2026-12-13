@@ -5,6 +5,7 @@
 #include "actualizacion.h"
 #include "idioma.h"
 #include "iso.h"
+#include "logo_relifted.h"
 #include "perfiles.h"
 #include "shaders.h"
 #include "sistema.h"
@@ -349,9 +350,20 @@ InfoMonitor ConsultarMonitor(int monitor_index) {
 }
 
 std::string EtiquetaResolucionAuto() {
-  const auto mon = ConsultarMonitor(std::atoi(Cv("monitor").c_str()));
-  const auto res = nfsmw::renderer::display::ResolveAutoInternalResolution(mon.ancho, mon.alto);
-  return std::string(T("auto_corto")) + " (" + std::to_string(res.width) + " × " + std::to_string(res.height) + ")";
+  static std::string cache_mon;
+  static uint32_t cache_w = 0, cache_h = 0;
+  static double proxima = -1.0;
+  const std::string mon_actual = Cv("monitor");
+  const double ahora = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
+  if (mon_actual != cache_mon || cache_h == 0 || ahora >= proxima) {
+    cache_mon = mon_actual;
+    proxima = ahora + 2.0;
+    const auto mon = ConsultarMonitor(std::atoi(mon_actual.c_str()));
+    const auto res = nfsmw::renderer::display::ResolveAutoInternalResolution(mon.ancho, mon.alto);
+    cache_w = res.width;
+    cache_h = res.height;
+  }
+  return std::string(T("auto_corto")) + " (" + std::to_string(cache_w) + " × " + std::to_string(cache_h) + ")";
 }
 }  // namespace
 
@@ -786,15 +798,32 @@ void Lanzador::DibujarCabecera(float ancho, float margen) {
   auto* dl = ImGui::GetWindowDrawList();
   dl->AddRectFilled({0, 0}, {ancho, S(78)}, kBarra);
   dl->AddLine({0, S(78)}, {ancho, S(78)}, kBorde);
-  for (int i = 0; i < 3; ++i) {
-    float x = margen + S(10 * i);
-    dl->AddQuadFilled({x, S(49)}, {x + S(9), S(28)}, {x + S(16), S(28)}, {x + S(7), S(49)}, i == 2 ? kResalte : kTexto);
+  if (!logo_leido_) {
+    logo_leido_ = true;
+    auto* inmediato = imgui_drawer() ? imgui_drawer()->immediate_drawer() : nullptr;
+    if (inmediato) {
+      int w = 0, h = 0;
+      const auto rgba = rex::ui::DecodeImageRGBA(kLogoReliftedPng, sizeof(kLogoReliftedPng), w, h);
+      if (!rgba.empty() && w > 0 && h > 0) {
+        logo_ = inmediato->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false,
+                                         rgba.data());
+      }
+    }
+  }
+  if (logo_) {
+    dl->AddImage(reinterpret_cast<ImTextureID>(logo_.get()), {margen, S(18)}, {margen + S(42), S(60)}, {0, 0}, {1, 1},
+                 IM_COL32_WHITE);
+  } else {
+    for (int i = 0; i < 3; ++i) {
+      float x = margen + S(10 * i);
+      dl->AddQuadFilled({x, S(49)}, {x + S(9), S(28)}, {x + S(16), S(28)}, {x + S(7), S(49)}, i == 2 ? kResalte : kTexto);
+    }
   }
   Fuente(true, 21);
-  dl->AddText({margen + S(43), S(27)}, kTexto, "ReLifted");
+  dl->AddText({margen + S(50), S(27)}, kTexto, "ReLifted");
   ImGui::PopFont();
   Fuente(true, 16);
-  const float inicio = margen + S(155);
+  const float inicio = margen + S(165);
   float texto = 0;
   for (auto clave : kTitulos) texto += ImGui::CalcTextSize(T(clave)).x;
   const float extra = (ancho - margen - inicio - texto) / float(kNumPaginas);
@@ -1223,20 +1252,25 @@ void Lanzador::DibujarGraficos() {
       }
     }
     {
-      int cantidad = 0;
-      auto* pantallas = SDL_GetDisplays(&cantidad);
-      std::vector<std::string> nombres;
-      for (int i = 0; pantallas && i < cantidad; ++i) {
-        const auto* n = SDL_GetDisplayName(pantallas[i]);
-        std::string label = std::to_string(i + 1) + "  ·  " + (n ? n : "Display");
-        if (const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(pantallas[i]); m && m->w > 0 && m->h > 0) {
-          label += "  (" + std::to_string(m->w) + "×" + std::to_string(m->h);
-          if (m->refresh_rate >= 1.0f) label += " @ " + std::to_string(int(std::lround(m->refresh_rate))) + " Hz";
-          label += ")";
+      static std::vector<std::string> nombres;
+      static double proxima_pantallas = -1.0;
+      if (ImGui::GetTime() >= proxima_pantallas) {
+        proxima_pantallas = ImGui::GetTime() + 2.0;
+        nombres.clear();
+        int cantidad = 0;
+        auto* pantallas = SDL_GetDisplays(&cantidad);
+        for (int i = 0; pantallas && i < cantidad; ++i) {
+          const auto* n = SDL_GetDisplayName(pantallas[i]);
+          std::string label = std::to_string(i + 1) + "  ·  " + (n ? n : "Display");
+          if (const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(pantallas[i]); m && m->w > 0 && m->h > 0) {
+            label += "  (" + std::to_string(m->w) + "×" + std::to_string(m->h);
+            if (m->refresh_rate >= 1.0f) label += " @ " + std::to_string(int(std::lround(m->refresh_rate))) + " Hz";
+            label += ")";
+          }
+          nombres.push_back(std::move(label));
         }
-        nombres.push_back(std::move(label));
+        SDL_free(pantallas);
       }
-      SDL_free(pantallas);
       const std::string mon_antes = Cv("monitor");
       Dispositivos(T("monitor"), "monitor", nombres, 1);
       if (Cv("monitor") != mon_antes) ActualizarMonitorDetectado();
