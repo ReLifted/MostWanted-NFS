@@ -8,8 +8,10 @@ El código PowerPC original de tu propia copia del juego se traduce de forma est
 
 ## Características
 
-- **Ejecución nativa Windows x64 + Vulkan 1.1:** renderizador Vulkan nativo, audio SDL y decodificación WMV3 de cinemáticas con FFmpeg.
-- **100 % local y sin pagos:** sin cuentas, sin tienda, sin telemetría, sin comprobador de actualizaciones ni tráfico de red.
+- **Ejecución nativa Windows x64 + Vulkan 1.1:** renderizador Vulkan nativo (`60 FPS` estables en 1080p y 1440p en equipo de referencia), audio SDL y decodificación WMV3 de cinemáticas con FFmpeg.
+- **100 % local y sin pagos:** sin cuentas, sin tienda, sin telemetría, sin comprobador de actualizaciones ni tráfico de red (`0` conexiones TCP/UDP auditadas).
+- **Controles PC limpios y contextuales:** separación automática entre menús/overlays (SMS, Pausa, Mapa, Blacklist) y conducción (`WASD`/Flechas, `Espacio` freno de mano, `Shift` nitro, `Ctrl` ralentí, `Enter` seleccionar/avanzar, `Esc` volver/pausa, `Retroceso` borrar), además de soporte para mando y volante.
+- **Guardado protegido:** copias de seguridad atómicas (`actual` y `anterior`) con manifiestos de integridad FNV-1a y modo seguro automático ante fallos de arranque.
 - **Lanzador integrado (español e inglés):** selección de ISO o carpeta extraída en modo de solo lectura, generación local de la biblioteca de shaders (`nfsmw_shaders_<edicion>.nfsp`), perfiles gráficos, controles, volante, gestión de partidas y trucos locales opcionales.
 - **Protección del repositorio:** controles `pre-commit` y `pre-push` (`.githooks/`, `tools/relifted/check_repo_hygiene.py`) que bloquean imágenes de disco, ejecutables XEX, código generado, shaders derivados, binarios, partidas y rutas personales.
 
@@ -17,11 +19,21 @@ El código PowerPC original de tu propia copia del juego se traduce de forma est
 
 | Edición | Estado |
 |---|---|
-| Xbox 360 PAL Europa (`eu`, Title ID `454107D9`) | Compilación limpia y arranque Vulkan verificados |
+| Xbox 360 PAL Europa (`eu`, Title ID `454107D9`) | Compilación limpia, arranque Vulkan, guardado atómico y 1080p/1440p @ 60 FPS verificados |
 
-## Compilación en Windows
+## Documentación y pruebas
 
-Consulta la guía paso a paso en [docs/building.md](docs/building.md) y la hoja de ruta del proyecto en [PLAN.md](PLAN.md).
+- **Guía de compilación (ES / EN):** [docs/building.md](docs/building.md)
+- **Plan de desarrollo (M0–M7):** [PLAN.md](PLAN.md)
+- **Cobertura local (M5):** [docs/m5-coverage-matrix.md](docs/m5-coverage-matrix.md)
+- **Rendimiento y compatibilidad (M6):** [docs/m6-performance-matrix.md](docs/m6-performance-matrix.md)
+- **Entrega, pruebas públicas y paquete redistribuible (M7):** [docs/m7-release-checklist.md](docs/m7-release-checklist.md)
+
+### Comprobación rápida sin ISO (CI / máquina limpia)
+
+```powershell
+python -B -X utf8 tools/relifted/test_m7_public.py
+```
 
 ## Licencia y avisos
 
