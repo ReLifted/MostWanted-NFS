@@ -1349,30 +1349,30 @@ struct Accion {
   const char* defecto;
 };
 constexpr Accion kAccionesTeclado[] = {
-    {"@tk.rt", "keybind_right_trigger", "E,O"},
-    {"@tk.lt", "keybind_left_trigger", "Q,I"},
-    {"@tk.izq", "keybind_lstick_left", "A"},
-    {"@tk.der", "keybind_lstick_right", "D"},
-    {"@tk.arriba", "keybind_lstick_up", "W"},
-    {"@tk.abajo", "keybind_lstick_down", "S"},
-    {"A", "keybind_a", "Semicolon,Space"},
-    {"B", "keybind_b", "Quote,Backspace"},
-    {"X", "keybind_x", "L"},
-    {"Y", "keybind_y", "P"},
-    {"@tk.lb", "keybind_left_shoulder", "1"},
-    {"@tk.rb", "keybind_right_shoulder", "3"},
-    {"Start", "keybind_start", "X,Return"},
-    {"Back", "keybind_back", "Z,Tab"},
-    {"@tk.pulsarizq", "keybind_lstick_press", "F"},
-    {"@tk.pulsarder", "keybind_rstick_press", "K"},
-    {"@tk.camara_arriba", "keybind_rstick_up", "Up"},
-    {"@tk.camara_abajo", "keybind_rstick_down", "Down"},
-    {"@tk.camara_izq", "keybind_rstick_left", "Left"},
-    {"@tk.camara_der", "keybind_rstick_right", "Right"},
-    {"@tk.cruceta_arriba", "keybind_dpad_up", "Shift+Up"},
-    {"@tk.cruceta_abajo", "keybind_dpad_down", "Shift+Down"},
-    {"@tk.cruceta_izq", "keybind_dpad_left", "Shift+Left"},
-    {"@tk.cruceta_der", "keybind_dpad_right", "Shift+Right"},
+    {"@tk.rt", "keybind_right_trigger", "W,Up"},
+    {"@tk.lt", "keybind_left_trigger", "S,Down"},
+    {"@tk.izq", "keybind_lstick_left", "A,Left"},
+    {"@tk.der", "keybind_lstick_right", "D,Right"},
+    {"@tk.arriba", "keybind_lstick_up", "W,Up"},
+    {"@tk.abajo", "keybind_lstick_down", "S,Down"},
+    {"@tk.a", "keybind_a", "Space,Return"},
+    {"@tk.b", "keybind_b", "Control,Backspace"},
+    {"@tk.x", "keybind_x", "Shift,N"},
+    {"@tk.y", "keybind_y", "C,Y"},
+    {"@tk.lb", "keybind_left_shoulder", "Q"},
+    {"@tk.rb", "keybind_right_shoulder", "E"},
+    {"@tk.start", "keybind_start", "Escape,P"},
+    {"@tk.back", "keybind_back", "Tab,M"},
+    {"@tk.pulsarizq", "keybind_lstick_press", "R"},
+    {"@tk.pulsarder", "keybind_rstick_press", "L"},
+    {"@tk.camara_arriba", "keybind_rstick_up", "Numpad8"},
+    {"@tk.camara_abajo", "keybind_rstick_down", "Numpad2"},
+    {"@tk.camara_izq", "keybind_rstick_left", "Numpad4"},
+    {"@tk.camara_der", "keybind_rstick_right", "Numpad6"},
+    {"@tk.cruceta_arriba", "keybind_dpad_up", "1,I"},
+    {"@tk.cruceta_abajo", "keybind_dpad_down", "2,K"},
+    {"@tk.cruceta_izq", "keybind_dpad_left", "3,J"},
+    {"@tk.cruceta_der", "keybind_dpad_right", "4,F"},
 };
 
 // Tecla de ImGui -> nombre que entiende el SDK (rex/ui/keybinds.cpp).
@@ -1445,6 +1445,8 @@ std::string Legible(const std::string& v) {
     else if (t == "Semicolon") r += ";";
     else if (t == "Quote") r += "'";
     else if (t == "Return") r += "Enter";
+    else if (t == "Control") r += "Ctrl";
+    else if (t == "Escape") r += "Esc";
     else r += t;
     if (coma == std::string::npos) break;
     i = coma + 1;

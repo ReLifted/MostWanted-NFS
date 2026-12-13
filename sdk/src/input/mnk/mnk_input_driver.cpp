@@ -30,32 +30,48 @@ REXCVAR_DEFINE_BOOL(mnk_mouse, false, "Input",
 REXCVAR_DEFINE_DOUBLE(mnk_sensitivity, 1.0, "Input", "Mouse sensitivity for right stick")
     .range(0.01, 10.0);
 
-REXCVAR_DEFINE_STRING(keybind_a, "Semicolon,Space", "Input/Keybinds/Controller", "A button");
-REXCVAR_DEFINE_STRING(keybind_b, "Quote,Backspace", "Input/Keybinds/Controller", "B button");
-REXCVAR_DEFINE_STRING(keybind_x, "L", "Input/Keybinds/Controller", "X button");
-REXCVAR_DEFINE_STRING(keybind_y, "P", "Input/Keybinds/Controller", "Y button");
-REXCVAR_DEFINE_STRING(keybind_left_trigger, "Q,I", "Input/Keybinds/Controller", "Left trigger");
-REXCVAR_DEFINE_STRING(keybind_right_trigger, "E,O", "Input/Keybinds/Controller", "Right trigger");
-REXCVAR_DEFINE_STRING(keybind_left_shoulder, "1", "Input/Keybinds/Controller", "Left shoulder");
-REXCVAR_DEFINE_STRING(keybind_right_shoulder, "3", "Input/Keybinds/Controller", "Right shoulder");
-REXCVAR_DEFINE_STRING(keybind_lstick_up, "W", "Input/Keybinds/Controller", "Left stick up");
-REXCVAR_DEFINE_STRING(keybind_lstick_down, "S", "Input/Keybinds/Controller", "Left stick down");
-REXCVAR_DEFINE_STRING(keybind_lstick_left, "A", "Input/Keybinds/Controller", "Left stick left");
-REXCVAR_DEFINE_STRING(keybind_lstick_right, "D", "Input/Keybinds/Controller", "Left stick right");
-REXCVAR_DEFINE_STRING(keybind_lstick_press, "F", "Input/Keybinds/Controller", "Left stick press");
-REXCVAR_DEFINE_STRING(keybind_rstick_up, "Up", "Input/Keybinds/Controller", "Right stick up");
-REXCVAR_DEFINE_STRING(keybind_rstick_down, "Down", "Input/Keybinds/Controller", "Right stick down");
-REXCVAR_DEFINE_STRING(keybind_rstick_left, "Left", "Input/Keybinds/Controller", "Right stick left");
-REXCVAR_DEFINE_STRING(keybind_rstick_right, "Right", "Input/Keybinds/Controller",
+REXCVAR_DEFINE_STRING(keybind_a, "Space,Return", "Input/Keybinds/Controller",
+                      "A button (Handbrake / Accept)");
+REXCVAR_DEFINE_STRING(keybind_b, "Control,Backspace", "Input/Keybinds/Controller",
+                      "B button (Speedbreaker / Back)");
+REXCVAR_DEFINE_STRING(keybind_x, "Shift,N", "Input/Keybinds/Controller", "X button (Nitrous N2O)");
+REXCVAR_DEFINE_STRING(keybind_y, "C,Y", "Input/Keybinds/Controller",
+                      "Y button (Change camera / Restart)");
+REXCVAR_DEFINE_STRING(keybind_left_trigger, "S,Down", "Input/Keybinds/Controller",
+                      "Left trigger (Brake / Reverse)");
+REXCVAR_DEFINE_STRING(keybind_right_trigger, "W,Up", "Input/Keybinds/Controller",
+                      "Right trigger (Accelerate)");
+REXCVAR_DEFINE_STRING(keybind_left_shoulder, "Q", "Input/Keybinds/Controller",
+                      "Left shoulder (Shift down / Previous tab)");
+REXCVAR_DEFINE_STRING(keybind_right_shoulder, "E", "Input/Keybinds/Controller",
+                      "Right shoulder (Shift up / Next tab)");
+REXCVAR_DEFINE_STRING(keybind_lstick_up, "W,Up", "Input/Keybinds/Controller",
+                      "Left stick up (Menu up)");
+REXCVAR_DEFINE_STRING(keybind_lstick_down, "S,Down", "Input/Keybinds/Controller",
+                      "Left stick down (Menu down)");
+REXCVAR_DEFINE_STRING(keybind_lstick_left, "A,Left", "Input/Keybinds/Controller",
+                      "Left stick left (Steer left)");
+REXCVAR_DEFINE_STRING(keybind_lstick_right, "D,Right", "Input/Keybinds/Controller",
+                      "Left stick right (Steer right)");
+REXCVAR_DEFINE_STRING(keybind_lstick_press, "R", "Input/Keybinds/Controller",
+                      "Left stick press (Reset car)");
+REXCVAR_DEFINE_STRING(keybind_rstick_up, "Numpad8", "Input/Keybinds/Controller", "Right stick up");
+REXCVAR_DEFINE_STRING(keybind_rstick_down, "Numpad2", "Input/Keybinds/Controller",
+                      "Right stick down");
+REXCVAR_DEFINE_STRING(keybind_rstick_left, "Numpad4", "Input/Keybinds/Controller",
+                      "Right stick left");
+REXCVAR_DEFINE_STRING(keybind_rstick_right, "Numpad6", "Input/Keybinds/Controller",
                       "Right stick right");
-REXCVAR_DEFINE_STRING(keybind_rstick_press, "K", "Input/Keybinds/Controller", "Right stick press");
-REXCVAR_DEFINE_STRING(keybind_dpad_up, "Shift+Up", "Input/Keybinds/Controller", "D-pad up");
-REXCVAR_DEFINE_STRING(keybind_dpad_down, "Shift+Down", "Input/Keybinds/Controller", "D-pad down");
-REXCVAR_DEFINE_STRING(keybind_dpad_left, "Shift+Left", "Input/Keybinds/Controller", "D-pad left");
-REXCVAR_DEFINE_STRING(keybind_dpad_right, "Shift+Right", "Input/Keybinds/Controller",
-                      "D-pad right");
-REXCVAR_DEFINE_STRING(keybind_back, "Z,Tab", "Input/Keybinds/Controller", "Back button");
-REXCVAR_DEFINE_STRING(keybind_start, "X,Return", "Input/Keybinds/Controller", "Start button");
+REXCVAR_DEFINE_STRING(keybind_rstick_press, "L", "Input/Keybinds/Controller",
+                      "Right stick press (Look back)");
+REXCVAR_DEFINE_STRING(keybind_dpad_up, "1,I", "Input/Keybinds/Controller", "D-pad up");
+REXCVAR_DEFINE_STRING(keybind_dpad_down, "2,K", "Input/Keybinds/Controller", "D-pad down");
+REXCVAR_DEFINE_STRING(keybind_dpad_left, "3,J", "Input/Keybinds/Controller", "D-pad left");
+REXCVAR_DEFINE_STRING(keybind_dpad_right, "4,F", "Input/Keybinds/Controller", "D-pad right");
+REXCVAR_DEFINE_STRING(keybind_back, "Tab,M", "Input/Keybinds/Controller",
+                      "Back button (World map)");
+REXCVAR_DEFINE_STRING(keybind_start, "Escape,P", "Input/Keybinds/Controller",
+                      "Start button (Pause)");
 REXCVAR_DEFINE_STRING(keybind_guide, "", "Input/Keybinds/Controller", "Guide button");
 
 namespace rex::input::mnk {
@@ -124,15 +140,21 @@ std::string_view TrimSpaces(std::string_view s) {
 
 bool TokenPressed(const bool (&key_down)[256], std::string_view token, uint8_t live_mods) {
   uint8_t want = TakeModifiers(token);
-  if (want != live_mods) {
-    return false;
-  }
   rex::ui::VirtualKey vk = rex::ui::ParseVirtualKey(token);
   if (vk == rex::ui::VirtualKey::kNone) {
     return false;
   }
   uint16_t idx = static_cast<uint16_t>(vk);
-  return idx < 256 && key_down[idx];
+  if (idx >= 256 || !key_down[idx]) {
+    return false;
+  }
+  // Explicit modifier chords (e.g. "Shift+Up") require those modifiers held;
+  // bare keys (including bare Shift/Control/Alt for Nitrous/Speedbreaker) can
+  // combine freely while driving (e.g. holding W + Shift simultaneously).
+  if (want != 0) {
+    return (live_mods & want) == want;
+  }
+  return true;
 }
 
 std::atomic<bool> mouse_look_active{true};
