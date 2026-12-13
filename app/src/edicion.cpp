@@ -31,12 +31,12 @@ struct Conocida {
   const char* nombre;
 };
 constexpr Conocida kConocidas[] = {
-    {"es", "aad15fc218d034de3131f746e0b763dd8049a40dd676efc87667fcaf4fc72694", "PAL (Español)"},
-    {"fr", "229c5ed5dcc67871982000fb923acfd59494f21f30996b25f36b30a8d85c9b7b", "PAL (Français)"},
-    {"de", "23ece29d18724ea28971d52f936964d127148bd2359ff24795da7442b9069bf4", "PAL (Deutsch)"},
-    {"it", "acb09332bcafc15e8e21dc15062f1963804a3176fa4db48fea7f6c8afbdff066", "PAL (Italiano)"},
+    {"es", "aad15fc218d034de3131f746e0b763dd8049a40dd676efc87667fcaf4fc72694", "PAL (Spanish)"},
+    {"fr", "229c5ed5dcc67871982000fb923acfd59494f21f30996b25f36b30a8d85c9b7b", "PAL (French)"},
+    {"de", "23ece29d18724ea28971d52f936964d127148bd2359ff24795da7442b9069bf4", "PAL (German)"},
+    {"it", "acb09332bcafc15e8e21dc15062f1963804a3176fa4db48fea7f6c8afbdff066", "PAL (Italian)"},
     {"usa", "aebdf3c14d1e4e4ed2c130d94bc1a0e97bd6d5bf39bdfdef33c3909c9cc4ba4c", "USA"},
-    {"eu", "e2ea2ff11bf84cb30430d824d7bfe699a3acf3e7400d21b9a7c938e3d7a10474", "PAL (Europa)"},
+    {"eu", "e2ea2ff11bf84cb30430d824d7bfe699a3acf3e7400d21b9a7c938e3d7a10474", "PAL (Europe)"},
 };
 
 }  // namespace

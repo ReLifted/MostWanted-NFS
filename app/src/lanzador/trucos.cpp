@@ -21,18 +21,10 @@ namespace nfsmw::trucos {
 namespace {
 
 constexpr const char* kPlantilla =
-    "# Trucos de Most Wanted ReLifted. Se activan desde el lanzador (pagina Trucos).\n"
-    "#\n"
-    "# Un bloque por truco:\n"
-    "#\n"
-    "#   [Nombre del truco]\n"
-    "#   nota = Lo que hace\n"
-    "#   u32 0x82A01234 1000000\n"
-    "#   u32 *0x82A05678+0x1C 5      (puntero: lee la direccion y suma el desplazamiento)\n"
-    "#\n"
-    "# Tipos: u8, u16, u32, f32. Las direcciones son de la memoria de la Xbox 360\n"
-    "# (las que muestran los buscadores de memoria de Xenia). Mientras el juego\n"
-    "# corre, los trucos activos se vuelven a escribir cada 100 ms.\n";
+    "# Most Wanted ReLifted - local cheats. Enable entries in the Cheats menu.\n"
+    "# Each [Name] starts a block. Use nota = description for optional notes.\n"
+    "# Writes: type address value. Supported types: u8, u16, u32, f32.\n"
+    "# Use *address+offset for indirect writes. Addresses depend on your edition.\n";
 
 std::string Recortar(std::string s) {
   const auto a = s.find_first_not_of(" \t\r");

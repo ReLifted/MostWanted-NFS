@@ -30,14 +30,15 @@ struct Valor {
 
 // clang-format off
 constexpr Valor kValores[] = {
-  {"nfsmw_resolucion_interna",     {"1280x720", "1280x720", "1280x720", "1920x1080"}},
-  {"nfsmw_antialiasing",           {"apagado",  "apagado",  "fxaa",     "fxaa"}},
-  {"nfsmw_sombras_corte",          {"250",      "150",      "100",      "100"}},
-  {"nfsmw_nativo_sombras_escala",  {"64",       "100",      "100",      "100"}},
-  {"nfsmw_sombras_sin_vegetacion", {"true",     "true",     "false",    "false"}},
-  {"nfsmw_reflejo_refresco",       {"8",        "4",        "2",        "1"}},
-  {"nfsmw_cubemap_caras_max",      {"1",        "2",        "-1",       "-1"}},
-  {"nfsmw_escena_detalle_minimo",  {"6",        "0",        "0",        "0"}},
+  {"nfsmw_resolucion_interna",     {"1280x720", "1920x1080", "1920x1080", "2560x1440"}},
+  {"nfsmw_msaa",                   {"apagado",  "apagado",   "2x",        "4x"}},
+  {"nfsmw_antialiasing",           {"apagado",  "fxaa",      "apagado",   "apagado"}},
+  {"nfsmw_sombras_corte",          {"250",      "150",       "100",       "100"}},
+  {"nfsmw_nativo_sombras_escala",  {"64",       "100",       "100",       "100"}},
+  {"nfsmw_sombras_sin_vegetacion", {"true",     "true",      "false",     "false"}},
+  {"nfsmw_reflejo_refresco",       {"8",        "4",         "1",         "1"}},
+  {"nfsmw_cubemap_caras_max",      {"1",        "2",         "-1",        "-1"}},
+  {"nfsmw_escena_detalle_minimo",  {"6",        "0",         "0",         "0"}},
 };
 // clang-format on
 
@@ -51,8 +52,40 @@ const char* Clave(int perfil) {
 
 void Aplicar(int perfil) {
   if (perfil < 0 || perfil >= kNumPerfiles) return;
+  rex::cvar::testing::ScopedLifecycleOverride permitir;
   for (const auto& v : kValores)
     if (rex::cvar::GetFlagInfo(v.cvar) != nullptr) rex::cvar::SetFlagByName(v.cvar, v.valor[perfil]);
+}
+
+void AplicarPredeterminadosPC() {
+  static constexpr std::pair<const char*, const char*> kPcDefaults[] = {
+      {"vulkan_device", "-1"},
+      {"monitor", "0"},
+      {"fullscreen", "true"},
+      {"window_borderless", "false"},
+      {"window_width", "0"},
+      {"window_height", "0"},
+      {"nfsmw_resolucion_interna", "automatico"},
+      {"nfsmw_aspecto", "auto"},
+      {"nfsmw_fov", "100"},
+      {"nfsmw_limite_fps", "60"},
+      {"nfsmw_sincronizacion", "automatico"},
+      {"nfsmw_msaa", "2x"},
+      {"nfsmw_antialiasing", "apagado"},
+      {"nfsmw_rcas", "apagado"},
+      {"nfsmw_resplandor_cielo", "natural"},
+      {"nfsmw_tratamiento_visual", "original"},
+      {"nfsmw_posproceso", "apagado"},
+      {"nfsmw_sombras_corte", "100"},
+      {"nfsmw_nativo_sombras_escala", "100"},
+      {"nfsmw_sombras_sin_vegetacion", "false"},
+      {"nfsmw_reflejo_refresco", "1"},
+      {"nfsmw_cubemap_caras_max", "-1"},
+      {"nfsmw_escena_detalle_minimo", "0"},
+  };
+  rex::cvar::testing::ScopedLifecycleOverride permitir;
+  for (const auto& [cvar, valor] : kPcDefaults)
+    if (rex::cvar::GetFlagInfo(cvar) != nullptr) rex::cvar::SetFlagByName(cvar, valor);
 }
 
 void AplicarXbox360() {
@@ -60,7 +93,11 @@ void AplicarXbox360() {
   static constexpr std::pair<const char*, const char*> kOriginal[] = {
       {"nfsmw_resolucion_interna", "1280x720"},  // la de la Xbox 360
       {"nfsmw_limite_fps", "30"},                // la consola va a 30
+      {"nfsmw_aspecto", "16:9"},
+      {"nfsmw_fov", "100"},
+      {"nfsmw_msaa", "4x"},                      // la Xbox 360 usaba MSAA 4x
       {"nfsmw_antialiasing", "apagado"},
+      {"nfsmw_rcas", "apagado"},
       {"nfsmw_guardia_30", "false"},
       {"nfsmw_resplandor_cielo", "original"},
       {"nfsmw_tratamiento_visual", "original"},
@@ -79,6 +116,7 @@ void AplicarXbox360() {
       {"nfsmw_retrovisor_recorte", "false"},
       {"nfsmw_streaming_anticipacion", "100"},   // el streamer original
   };
+  rex::cvar::testing::ScopedLifecycleOverride permitir;
   for (const auto& [cvar, valor] : kOriginal)
     if (rex::cvar::GetFlagInfo(cvar) != nullptr) rex::cvar::SetFlagByName(cvar, valor);
 }
@@ -101,6 +139,9 @@ int Detectar() {
 void AplicarModoSeguro() {
   static constexpr std::pair<const char*, const char*> kSeguro[] = {
       {"vulkan_device", "-1"},
+      {"monitor", "0"}, {"window_width", "0"}, {"window_height", "0"}, {"window_borderless", "false"},
+      {"nfsmw_aspecto", "16:9"}, {"nfsmw_fov", "100"}, {"nfsmw_mods", "false"},
+      {"nfsmw_eu_assist", "off"}, {"audio_output", ""},
       {"nfsmw_resolucion_interna", "1280x720"},
       {"nfsmw_limite_fps", "30"},
       {"fullscreen", "false"},

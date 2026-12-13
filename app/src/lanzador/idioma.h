@@ -10,7 +10,7 @@ namespace nfsmw::idioma {
 constexpr int kNumIdiomas = 6;
 
 // 0 = espanol, 1 = ingles, 2 = portugues, 3 = aleman, 4 = italiano, 5 = frances. Sale del cvar nfsmw_idioma o,
-// si esta vacio, del idioma del sistema (ingles si no es ninguno de estos).
+// por defecto en ingles. El valor system usa el idioma de Windows.
 int Actual();
 
 // Cambia el idioma (lo guarda en el cvar nfsmw_idioma).

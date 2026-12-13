@@ -6,7 +6,7 @@
 // ReXApp::OnFinalizePaths, que deja el arranque en espera hasta que el
 // lanzador llama a `jugar`.
 //
-// Antes de arrancar se asegura de que esta todo: extrae la ISO si hace falta y
+// Antes de arrancar se asegura de que esta todo: lee la ISO directamente y
 // genera la biblioteca de shaders si no existe. Lo que se crea antes de esta
 // pantalla (el renderizador) no se puede cambiar en caliente: si se toca, el
 // juego se reinicia solo con los ajustes ya guardados.
@@ -24,7 +24,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 struct ImFont;
@@ -44,9 +43,21 @@ bool DebeMostrarse();
 // pantalla completa y volver, que es el parpadeo) y la eleccion del jugador se guarda para el lanzador.
 void PrepararVentana();
 
+// Consulta la resolucion nativa del monitor elegido y la publica en display::SetMonitorSize.
+void ActualizarMonitorDetectado();
+
 // La carpeta del juego con la que arrancar sin lanzador: la ISO o carpeta
 // guardada en nfsmw_juego (ya extraida) o, si no hay, `por_defecto`.
 std::filesystem::path CarpetaGuardada(const std::filesystem::path& por_defecto);
+
+class LiveSettings final : public rex::ui::ImGuiDialog {
+ public:
+  LiveSettings(rex::ui::ImGuiDrawer* drawer, const std::filesystem::path& config)
+      : rex::ui::ImGuiDialog(drawer), config_(config) {}
+ private:
+  void OnDraw(ImGuiIO& io) override;
+  std::filesystem::path config_;
+};
 
 class Lanzador : public rex::ui::ImGuiDialog {
  public:
@@ -55,7 +66,8 @@ class Lanzador : public rex::ui::ImGuiDialog {
     std::function<void(std::filesystem::path carpeta)> jugar;  // arranca con esa carpeta
     std::function<void()> salir;                               // cierra la ventana
     std::function<void(std::function<void()>)> diferir;        // ejecutar tras el fotograma actual
-    std::function<void(bool)> pantalla_completa;               // poner la ventana a pantalla completa o no
+    std::function<void(bool fullscreen, bool borderless, uint32_t width, uint32_t height, int32_t monitor)>
+        aplicar_pantalla;
   };
 
   Lanzador(rex::ui::ImGuiDrawer* drawer, std::filesystem::path juego_por_defecto, Callbacks callbacks);
@@ -65,12 +77,12 @@ class Lanzador : public rex::ui::ImGuiDialog {
   void OnDraw(ImGuiIO& io) override;
 
  private:
-  enum Pagina { kInicio, kGraficos, kControles, kAudio, kPartidas, kTrucos, kConfig, kAcerca, kNumPaginas };
-  enum class Estado { kNinguno, kFalta, kInvalida, kIsoNueva, kIsoLista, kCarpeta };
+  enum Pagina { kInicio, kGraficos, kControles, kAudio, kPartidas, kTrucos, kConfig, kDiagnostico, kAcerca, kNumPaginas };
+  enum class Estado { kNinguno, kFalta, kInvalida, kIsoLista, kCarpeta };
   // Trabajo en segundo plano antes de jugar.
-  enum class Tarea { kNinguna, kExtraer, kShaders };
+  enum class Tarea { kNinguna, kShaders };
 
-  void DibujarLateral(float alto);
+  void DibujarCabecera(float ancho, float margen);
   void DibujarPie(float ancho, float alto);
   void DibujarAviso(float ancho);
   void DibujarInicio();
@@ -81,6 +93,8 @@ class Lanzador : public rex::ui::ImGuiDialog {
   void DibujarTrucos();
   void DibujarConfig();
   void DibujarAcerca();
+  void DibujarDiagnostico();
+  std::string diagnostico_;
   void DibujarTarea();
 
   Estado EstadoJuego() const;
@@ -97,12 +111,8 @@ class Lanzador : public rex::ui::ImGuiDialog {
   float escala_ = 1.0f;
   // Valor al abrir el lanzador de cada ajuste que exige reiniciar.
   std::vector<std::string> valores_iniciales_;
-  // El lanzador siempre va en ventana. La eleccion de pantalla completa se
-  // guarda aqui y solo pasa al cvar al jugar: el cvar cambia la ventana en el
-  // acto (ReXApp lo vigila) y no se quiere que salte mientras se configura.
-  bool pantalla_completa_ = true;
 
-  // Tarea en segundo plano (extraer la ISO o generar los shaders).
+  // Tarea en segundo plano (generar los shaders).
   std::thread hilo_;
   std::atomic<Tarea> tarea_{Tarea::kNinguna};
   std::atomic<bool> cancelar_{false};
@@ -111,7 +121,6 @@ class Lanzador : public rex::ui::ImGuiDialog {
   std::atomic<int> hechos_{0};
   std::atomic<int> total_{0};
   std::mutex mutex_;
-  std::string detalle_;  // fichero actual
   std::string error_;
   bool jugar_al_terminar_ = false;
 
@@ -122,21 +131,11 @@ class Lanzador : public rex::ui::ImGuiDialog {
   bool recuperacion_modo_seguro_ = false;
   bool aviso_descartado_ = false;
 
-  // Imagen de cabecera del inicio: portada.png junto al ejecutable, si el jugador la pone; sin ella no se dibuja.
+  // Imagen de cabecera del inicio: portada.png junto al ejecutable, si el jugador la pone; por defecto usa la ilustracion vectorial.
   void DibujarPortada();
   std::unique_ptr<rex::ui::ImmediateTexture> portada_;
   int portada_ancho_ = 0, portada_alto_ = 0;
   bool portada_leida_ = false;
-
-  // Arte del juego (iconos del menu, logo, grano): va dentro del modulo, generado al compilar desde
-  // site/assets/arte (arte_embebido.inc, ver app/CMakeLists.txt). nullptr si no esta, y entonces se dibuja lo de
-  // siempre. `repetida`: para cubrir un area con la imagen en mosaico.
-  struct Arte {
-    std::unique_ptr<rex::ui::ImmediateTexture> textura;
-    int ancho = 0, alto = 0;
-  };
-  const Arte* LeerArte(const std::string& nombre, bool repetida = false);
-  std::unordered_map<std::string, Arte> arte_;  // tambien las buscadas y no encontradas (sin textura)
 
   // Gestor de partidas: lo que se ve, el resultado de la ultima accion y la partida a punto de borrarse.
   bool partidas_leidas_ = false;

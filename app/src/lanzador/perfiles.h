@@ -21,6 +21,10 @@ void Aplicar(int perfil);
 // El perfil cuyos valores coinciden todos con los actuales, o kPersonalizado.
 int Detectar();
 
+// Restaura los valores predeterminados recomendados para PC (resolucion automatica nativa,
+// 60 FPS, pantalla completa, triple bufer, MSAA 2x, sombras y reflejos completos).
+void AplicarPredeterminadosPC();
+
 // Deja el juego como en la Xbox 360: 1280x720 a 30 fps y sin ninguno de los
 // recortes ni mejoras del port (sombras, reflejos, filtros y posproceso como el
 // original). El renderizador nativo se mantiene: no cambia lo que se ve.

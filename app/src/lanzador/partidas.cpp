@@ -84,11 +84,11 @@ std::string Exportar(const Partida& p, const fs::path& destino) {
   if (fs::is_regular_file(p.cabecera, ec)) {
     const fs::path hdr_dst = destino / p.cabecera.filename();
     const fs::path hdr_tmp = destino / (p.cabecera.filename().string() + ".tmp");
-    if (!sg::CopyFileSynced(p.cabecera, hdr_tmp)) return "error copiando cabecera";
+    if (!sg::CopyFileSynced(p.cabecera, hdr_tmp)) return "Failed to copy the save header";
     fs::rename(hdr_tmp, hdr_dst, ec);
     if (ec) {
       fs::remove(hdr_tmp, ec);
-      return "error guardando cabecera";
+      return "Failed to save the header";
     }
   }
   REXLOG_INFO("[partidas] exportada atomicamente «{}» a {}", p.perfil, rex::path_to_utf8(destino));
@@ -100,11 +100,11 @@ std::string Importar(const fs::path& origen) {
   std::error_code ec;
   const fs::path nombre = origen.filename();
   const fs::path cabecera = origen.parent_path() / (nombre.string() + ".header");
-  if (!fs::is_directory(origen, ec) || nombre.empty()) return "carpeta no valida";
+  if (!fs::is_directory(origen, ec) || nombre.empty()) return "Invalid folder";
   if (!fs::is_regular_file(cabecera, ec) || fs::file_size(cabecera, ec) == 0)
-    return "falta o esta vacia " + rex::path_to_utf8(cabecera.filename());
+    return "Missing or empty file: " + rex::path_to_utf8(cabecera.filename());
   const auto validacion = sg::ValidateSaveDirectory(origen);
-  if (!validacion.ok) return "partida danada o incompleta: " + validacion.error;
+  if (!validacion.ok) return "Damaged or incomplete save: " + validacion.error;
 
   // Al usuario que ya tenga partidas; si no hay ninguno, al perfil por defecto del runtime.
   fs::path usuario = Datos() / kXuidPorDefecto;
@@ -123,7 +123,7 @@ std::string Importar(const fs::path& origen) {
   const fs::path hdr_tmp = base / "Headers" / kTipo / (cabecera.filename().string() + ".tmp");
   if (!sg::CopyFileSynced(cabecera, hdr_tmp)) {
     fs::remove(hdr_tmp, ec);
-    return "error escribiendo cabecera";
+    return "Failed to write the header";
   }
   fs::rename(hdr_tmp, hdr_dst, ec);
   if (ec) {
@@ -138,7 +138,7 @@ std::string RestaurarAnterior(const Partida& p) {
   namespace sg = rex::system::xam::save_guard;
   const fs::path anterior = Copias() / p.carpeta.filename() / "anterior";
   const auto validacion = sg::ValidateSaveDirectory(anterior);
-  if (!validacion.ok) return "copia anterior no valida: " + validacion.error;
+  if (!validacion.ok) return "Invalid previous backup: " + validacion.error;
 
   std::string error;
   // Reemplazo atomico sin borrar la partida actual antes de validar y preparar el respaldo.

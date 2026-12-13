@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "renderer/live_stats.h"
+#include "renderer/display.h"
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
@@ -96,6 +98,7 @@ class NfsmwApp : public rex::ReXApp {
     if (window() != nullptr) window()->SetTitle("Most Wanted ReLifted");
     const bool por_linea = rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kCommandLine;
     juego_por_linea_ = por_linea;
+    live_config_ = defaults.config_path;
     if (por_linea || !nfsmw::lanzador::DebeMostrarse() || imgui_drawer() == nullptr) {
       if (nfsmw::perfiles::RecuperarSiFalloArranquePrevio()) {
         rex::cvar::SaveConfig(defaults.config_path);
@@ -138,8 +141,9 @@ class NfsmwApp : public rex::ReXApp {
               if (window() != nullptr) window()->RequestClose();
             },
             [this](std::function<void()> f) { app_context().CallInUIThreadDeferred(std::move(f)); },
-            [this](bool completa) {
-              if (window() != nullptr) window()->SetFullscreen(completa);
+            [this](bool completa, bool sin_bordes, uint32_t ancho, uint32_t alto, int32_t monitor) {
+              if (window() != nullptr)
+                window()->ApplyDisplaySettings(completa, sin_bordes, ancho, alto, monitor);
             },
         });
     return std::nullopt;
@@ -294,6 +298,8 @@ class NfsmwApp : public rex::ReXApp {
   //                          before a single frame has been drawn.
   // ==========================================================================
   void OnPostInitLogging() override {
+    // Detect the target monitor's native size so Auto internal resolution picks the right tier.
+    nfsmw::lanzador::ActualizarMonitorDetectado();
     // The window is created after this: if the launcher will show, it opens windowed (no fullscreen flash).
     nfsmw::lanzador::PrepararVentana();
     // Mesa/NVK environment variables (nfsmw_mesa_entorno): the toml has already been read and Vulkan is
@@ -320,7 +326,12 @@ class NfsmwApp : public rex::ReXApp {
 #endif
   }
 
+  void OnWindowPixelSizeChanged(uint32_t width, uint32_t height) override {
+    nfsmw::renderer::display::Resize(width, height);
+  }
+
   void OnPostSetup() override {
+    if (window()) OnWindowPixelSizeChanged(window()->GetActualPhysicalWidth(), window()->GetActualPhysicalHeight());
     // On-screen controls over the game (Android; nfsmw_tactil).
     nfsmw::tactil::MostrarControles(imgui_drawer());
 #if defined(NFSMW_NATIVE_SHADER_LIBRARY)
@@ -335,6 +346,10 @@ class NfsmwApp : public rex::ReXApp {
 
     // FPS counter for the F3 overlay, see below.
     SetGuestFrameStats([this] { return MuestreaFotograma(); });
+    rex::ui::RegisterBind("bind_settings", "F4", "Live settings", [this] {
+      if (live_settings_) live_settings_.reset();
+      else if (imgui_drawer()) live_settings_ = std::make_unique<nfsmw::lanzador::LiveSettings>(imgui_drawer(), live_config_);
+    });
 
     // Hang watchdog, see below.
     ArrancarVigilante();
@@ -348,23 +363,17 @@ class NfsmwApp : public rex::ReXApp {
     // Trucos activados en el lanzador (nfsmw_trucos.txt).
     nfsmw::trucos::Arrancar(runtime() ? runtime()->memory() : nullptr);
 
-    // From here closing the window, or F1, goes back to the launcher (OnWindowCloseRequested).
+    // F1 returns to the launcher cleanly; closing the window (X / Alt+F4) exits the game.
     juego_en_marcha_ = true;
-    // RequestClose closes without asking OnWindowCloseRequested, so F1 starts the launcher itself first.
-    rex::ui::RegisterBind("bind_volver_lanzador", "F1", "Volver al lanzador", [this] {
+    rex::ui::RegisterBind("bind_volver_lanzador", "F1", "Return to launcher", [this] {
       VolverAlLanzador();
       if (window() != nullptr) window()->RequestClose();
     });
   }
 
-  // Back to the launcher instead of quitting, when the game window is closed (or F1) during the game. The game
-  // cannot stop and start again in the same process (ReXApp::OnClosing ends it), so nfsmw.exe is started again
-  // without --nfsmw_lanzador_omitir, shows the launcher, and this process ends as always. Not with the launcher
-  // turned off or a game folder given on the command line, nor on Android, where an app cannot start itself again.
-  bool OnWindowCloseRequested() override {
-    VolverAlLanzador();
-    return true;
-  }
+  // Closing the window (window close button or Alt+F4) exits the game cleanly.
+  // Players who want to return to the launcher press F1.
+  bool OnWindowCloseRequested() override { return true; }
 
   void VolverAlLanzador() {
 #if !defined(__ANDROID__)
@@ -382,12 +391,15 @@ class NfsmwApp : public rex::ReXApp {
   }
 
   void OnShutdown() override {
+    live_settings_.reset();
     nfsmw::trucos::Parar();
     nfsmw::perfil_pc::Parar();
     PararVigilante();
   }
 
  private:
+  std::filesystem::path live_config_;
+  std::unique_ptr<nfsmw::lanzador::LiveSettings> live_settings_;
   bool juego_en_marcha_ = false;         // the launcher is done and the game set up
   bool juego_por_linea_ = false;         // started with --game_data_root on the command line
   bool volviendo_al_lanzador_ = false;   // the launcher was already started again
@@ -436,6 +448,12 @@ class NfsmwApp : public rex::ReXApp {
     using Reloj = std::chrono::steady_clock;
     const auto ahora = Reloj::now();
     const uint64_t total = g_nfsmw_fotogramas_juego.load(std::memory_order_relaxed);
+    namespace live = nfsmw::renderer::live;
+    stats_.cpu_draw_ms = live::cpu_ns.load(std::memory_order_relaxed) / 1e6;
+    stats_.gpu_ms = live::gpu_ns.load(std::memory_order_relaxed) / 1e6;
+    stats_.interval_ms = live::interval_ns.load(std::memory_order_relaxed) / 1e6;
+    stats_.width = live::width.load(std::memory_order_relaxed);
+    stats_.height = live::height.load(std::memory_order_relaxed);
     stats_.frame_count = total > 0 ? total : 1;  // the overlay does not draw if this is 0
 
     if (!tiene_anterior_) {

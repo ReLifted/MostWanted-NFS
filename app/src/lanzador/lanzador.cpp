@@ -13,6 +13,7 @@
 #include "../edicion.h"
 
 #include "../nfsmw_ajustes_graficos.h"
+#include "../renderer/display.h"
 
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
@@ -21,7 +22,7 @@
 #include <rex/ui/image_decode.h>
 
 #include <imgui.h>
-#include <imgui_internal.h>  // ImGui::ClearActiveID (DesplazarConDedo)
+#include <rex/ui/vulkan/provider.h>
 
 #include <SDL3/SDL.h>
 
@@ -32,6 +33,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -47,40 +49,49 @@ namespace nfsmw::lanzador {
 using idioma::T;
 
 namespace {
-// The launcher art built into the module (app/CMakeLists.txt): kArteEmbebido.
-#include "arte_embebido.inc"
-
-
-// ---- Tema: negro puro, blanco y grises, como la interfaz del juego ------------
-constexpr ImU32 kFondo = IM_COL32(0, 0, 0, 255);
-constexpr ImU32 kBarra = IM_COL32(8, 8, 8, 255);
-constexpr ImU32 kTarjeta = IM_COL32(17, 17, 17, 255);
-constexpr ImU32 kBorde = IM_COL32(38, 38, 38, 255);
-constexpr ImU32 kCampo = IM_COL32(10, 10, 10, 255);
-constexpr ImU32 kBordeCampo = IM_COL32(58, 58, 58, 255);
-constexpr ImU32 kHover = IM_COL32(32, 32, 32, 255);
-constexpr ImU32 kTexto = IM_COL32(245, 245, 245, 255);
-constexpr ImU32 kSuave = IM_COL32(176, 176, 176, 255);
-constexpr ImU32 kNota = IM_COL32(118, 118, 118, 255);
-constexpr ImU32 kResalte = IM_COL32(238, 238, 238, 255);  // lo elegido: blanco
-constexpr ImU32 kResalteHover = IM_COL32(255, 255, 255, 255);
-constexpr ImU32 kSobreResalte = IM_COL32(0, 0, 0, 255);  // texto encima de lo elegido
-constexpr ImU32 kAviso = IM_COL32(215, 215, 215, 255);
+// ReLifted • atardecer sobre el asfalto
+constexpr ImU32 kFondo = IM_COL32(12, 17, 26, 255);
+constexpr ImU32 kBarra = IM_COL32(19, 26, 38, 255);
+constexpr ImU32 kTarjeta = IM_COL32(26, 35, 49, 255);
+constexpr ImU32 kBorde = IM_COL32(45, 59, 78, 255);
+constexpr ImU32 kCampo = IM_COL32(32, 43, 60, 255);
+constexpr ImU32 kBordeCampo = IM_COL32(70, 87, 107, 255);
+constexpr ImU32 kHover = IM_COL32(53, 70, 94, 255);
+constexpr ImU32 kTexto = IM_COL32(244, 247, 251, 255);
+constexpr ImU32 kSuave = IM_COL32(200, 214, 230, 255);
+constexpr ImU32 kNota = IM_COL32(155, 175, 198, 255);
+constexpr ImU32 kResalte = IM_COL32(255, 164, 83, 255);
+constexpr ImU32 kResalteHover = IM_COL32(255, 199, 133, 255);
+constexpr ImU32 kSobreResalte = kFondo;
+constexpr ImU32 kAviso = IM_COL32(255, 142, 113, 255);
+constexpr ImU32 kListo = IM_COL32(99, 229, 198, 255);
+const char* g_tecla_esperada = nullptr;
+int g_columna = 0;
 
 ImFont* g_normal = nullptr;
 ImFont* g_negrita = nullptr;
 float g_escala = 1.0f;
 float g_interior = 400.0f;  // ancho util dentro de la tarjeta actual
 
-float S(float v) { return v * g_escala; }
-ImVec4 C(ImU32 c) { return ImGui::ColorConvertU32ToFloat4(c); }
+float S(float v) {
+  return v * g_escala;
+}
+ImVec4 C(ImU32 c) {
+  return ImGui::ColorConvertU32ToFloat4(c);
+}
 
-void Fuente(bool negrita, float px) { ImGui::PushFont(negrita && g_negrita ? g_negrita : g_normal, S(px)); }
+void Fuente(bool negrita, float px) {
+  ImGui::PushFont(negrita && g_negrita ? g_negrita : g_normal, S(px));
+}
 
 // Etiqueta: "@clave" se traduce; cualquier otra cosa se muestra tal cual.
-const char* Et(const char* s) { return s[0] == '@' ? T(s + 1) : s; }
+const char* Et(const char* s) {
+  return s[0] == '@' ? T(s + 1) : s;
+}
 
-std::string Cv(const char* nombre) { return rex::cvar::GetFlagByName(nombre); }
+std::string Cv(const char* nombre) {
+  return rex::cvar::GetFlagByName(nombre);
+}
 void PonerCv(const char* nombre, const std::string& valor) {
   if (rex::cvar::GetFlagInfo(nombre) == nullptr) return;
   // El lanzador corre antes de construir el runtime, pero despues de que el
@@ -94,17 +105,17 @@ void PonerCv(const char* nombre, const std::string& valor) {
 // Los ajustes del lanzador que solo valen al reiniciar el juego: el
 // renderizador se crea antes del lanzador (kInitOnly), el limite de fps es
 // kRequiresRestart y la resolucion interna va al modo de video del arranque.
-constexpr const char* kAjustesConReinicio[] = {"nfsmw_msaa", "nfsmw_limite_fps", "nfsmw_resolucion_interna",
-                                               "nfsmw_sincronizacion"};
+// El modo de pantalla, tamano de ventana, monitor y relacion de aspecto se
+// aplican en vivo sin reiniciar.
+constexpr const char* kAjustesConReinicio[] = {
+    "nfsmw_msaa", "nfsmw_limite_fps", "nfsmw_resolucion_interna", "nfsmw_sincronizacion", "vulkan_device"};
 
-std::filesystem::path DesdeUtf8(const std::string& s) { return std::u8string(s.begin(), s.end()); }
-
-std::filesystem::path CarpetaExtraccion() { return rex::filesystem::GetExecutableFolder() / "game_root"; }
+std::filesystem::path DesdeUtf8(const std::string& s) {
+  return std::u8string(s.begin(), s.end());
+}
 
 bool EsIso(const std::filesystem::path& p) {
-  // A document opened through Android's picker (JuegoGuardado): always an image, it is the only file it picks.
-  if (p.string().rfind("/proc/self/fd/", 0) == 0) return true;
-  auto ext = p.extension().string();
+  auto ext = rex::path_to_utf8(p.extension());
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
   return ext == ".iso";
 }
@@ -117,99 +128,6 @@ std::filesystem::path BibliotecaDe(const std::string& ed) {
 bool HayBiblioteca(const std::string& ed) {
   return shaders::BibliotecaActual(BibliotecaDe(ed));
 }
-
-// ---- Iconos ---------------------------------------------------------------------
-//
-// Dibujados a trazo, en blanco, como los del menu de opciones del juego
-// (engranajes, altavoz, monitor...). No se usa ninguna imagen del juego.
-
-enum class Icono { kInicio, kGraficos, kControles, kAudio, kPartidas, kTrucos, kConfig, kAcerca };
-
-void Engranaje(ImDrawList* dl, ImVec2 c, float r, ImU32 col, float grosor) {
-  constexpr int kDientes = 8;
-  ImVec2 puntos[kDientes * 4];
-  for (int i = 0; i < kDientes; ++i) {
-    const float a = float(i) * 6.2831853f / kDientes;
-    const float d = 6.2831853f / kDientes;
-    const float radios[4] = {r * 0.72f, r, r, r * 0.72f};
-    const float angulos[4] = {a - d * 0.32f, a - d * 0.18f, a + d * 0.18f, a + d * 0.32f};
-    for (int j = 0; j < 4; ++j)
-      puntos[i * 4 + j] = ImVec2(c.x + std::cos(angulos[j]) * radios[j], c.y + std::sin(angulos[j]) * radios[j]);
-  }
-  dl->AddPolyline(puntos, kDientes * 4, col, ImDrawFlags_Closed, grosor);
-  dl->AddCircle(c, r * 0.3f, col, 0, grosor);
-}
-
-void DibujarIcono(ImDrawList* dl, Icono icono, ImVec2 c, float t, ImU32 col) {
-  const float g = std::max(1.5f, t * 0.09f);  // grosor de trazo
-  const float h = t * 0.5f;
-  switch (icono) {
-    case Icono::kInicio: {
-      const ImVec2 tejado[3] = {{c.x - h, c.y - h * 0.05f}, {c.x, c.y - h * 0.95f}, {c.x + h, c.y - h * 0.05f}};
-      dl->AddPolyline(tejado, 3, col, 0, g);
-      dl->AddRect(ImVec2(c.x - h * 0.72f, c.y - h * 0.15f), ImVec2(c.x + h * 0.72f, c.y + h * 0.85f), col, 0, 0, g);
-      dl->AddRectFilled(ImVec2(c.x - h * 0.2f, c.y + h * 0.3f), ImVec2(c.x + h * 0.2f, c.y + h * 0.85f), col);
-      break;
-    }
-    case Icono::kGraficos: {
-      dl->AddRect(ImVec2(c.x - h, c.y - h * 0.8f), ImVec2(c.x + h * 0.6f, c.y + h * 0.35f), col, t * 0.06f, 0, g);
-      dl->AddLine(ImVec2(c.x - h * 0.2f, c.y + h * 0.35f), ImVec2(c.x - h * 0.2f, c.y + h * 0.7f), col, g);
-      dl->AddLine(ImVec2(c.x - h * 0.55f, c.y + h * 0.7f), ImVec2(c.x + h * 0.15f, c.y + h * 0.7f), col, g);
-      dl->AddCircleFilled(ImVec2(c.x + h * 0.62f, c.y + h * 0.42f), h * 0.42f, kBarra);
-      Engranaje(dl, ImVec2(c.x + h * 0.62f, c.y + h * 0.42f), h * 0.4f, col, g * 0.85f);
-      break;
-    }
-    case Icono::kControles: {
-      dl->AddRect(ImVec2(c.x - h, c.y - h * 0.5f), ImVec2(c.x + h, c.y + h * 0.45f), col, h * 0.45f, 0, g);
-      const float cx = c.x - h * 0.45f;
-      dl->AddLine(ImVec2(cx - h * 0.22f, c.y), ImVec2(cx + h * 0.22f, c.y), col, g);
-      dl->AddLine(ImVec2(cx, c.y - h * 0.22f), ImVec2(cx, c.y + h * 0.22f), col, g);
-      dl->AddCircleFilled(ImVec2(c.x + h * 0.38f, c.y - h * 0.1f), g * 0.85f, col);
-      dl->AddCircleFilled(ImVec2(c.x + h * 0.6f, c.y + h * 0.12f), g * 0.85f, col);
-      break;
-    }
-    case Icono::kAudio: {
-      const ImVec2 altavoz[6] = {{c.x - h, c.y - h * 0.3f}, {c.x - h * 0.55f, c.y - h * 0.3f},
-                                 {c.x - h * 0.05f, c.y - h * 0.75f}, {c.x - h * 0.05f, c.y + h * 0.75f},
-                                 {c.x - h * 0.55f, c.y + h * 0.3f}, {c.x - h, c.y + h * 0.3f}};
-      dl->AddPolyline(altavoz, 6, col, ImDrawFlags_Closed, g);
-      dl->PathArcTo(ImVec2(c.x - h * 0.05f, c.y), h * 0.45f, -0.9f, 0.9f);
-      dl->PathStroke(col, 0, g);
-      dl->PathArcTo(ImVec2(c.x - h * 0.05f, c.y), h * 0.85f, -0.9f, 0.9f);
-      dl->PathStroke(col, 0, g);
-      break;
-    }
-    case Icono::kPartidas: {  // disquete, como el icono de guardar
-      const ImVec2 cuerpo[5] = {{c.x - h * 0.8f, c.y - h * 0.8f}, {c.x + h * 0.5f, c.y - h * 0.8f},
-                                {c.x + h * 0.8f, c.y - h * 0.5f}, {c.x + h * 0.8f, c.y + h * 0.8f},
-                                {c.x - h * 0.8f, c.y + h * 0.8f}};
-      dl->AddPolyline(cuerpo, 5, col, ImDrawFlags_Closed, g);
-      dl->AddRect(ImVec2(c.x - h * 0.42f, c.y - h * 0.8f), ImVec2(c.x + h * 0.3f, c.y - h * 0.3f), col, 0, 0, g);
-      dl->AddRect(ImVec2(c.x - h * 0.5f, c.y + h * 0.1f), ImVec2(c.x + h * 0.5f, c.y + h * 0.8f), col, 0, 0, g);
-      break;
-    }
-    case Icono::kTrucos: {  // rayo, como el nitro
-      const ImVec2 rayo[6] = {{c.x + h * 0.15f, c.y - h * 0.95f}, {c.x - h * 0.55f, c.y + h * 0.12f},
-                              {c.x - h * 0.02f, c.y + h * 0.12f}, {c.x - h * 0.15f, c.y + h * 0.95f},
-                              {c.x + h * 0.55f, c.y - h * 0.12f}, {c.x + h * 0.02f, c.y - h * 0.12f}};
-      dl->AddPolyline(rayo, 6, col, ImDrawFlags_Closed, g);
-      break;
-    }
-    case Icono::kConfig: {
-      Engranaje(dl, ImVec2(c.x - h * 0.22f, c.y + h * 0.12f), h * 0.68f, col, g);
-      Engranaje(dl, ImVec2(c.x + h * 0.55f, c.y - h * 0.52f), h * 0.4f, col, g * 0.85f);
-      break;
-    }
-    case Icono::kAcerca: {
-      dl->AddCircle(c, h * 0.9f, col, 0, g);
-      dl->AddCircleFilled(ImVec2(c.x, c.y - h * 0.42f), g * 0.9f, col);
-      dl->AddLine(ImVec2(c.x, c.y - h * 0.12f), ImVec2(c.x, c.y + h * 0.5f), col, g * 1.1f);
-      break;
-    }
-  }
-}
-
-// ---- Piezas de la interfaz ---------------------------------------------------
 
 void TextoColor(ImU32 color, const char* texto) {
   ImGui::PushStyleColor(ImGuiCol_Text, C(color));
@@ -227,44 +145,21 @@ void Nota(const char* texto) {
   ImGui::PopFont();
 }
 
-// Tarjeta: seccion con fondo y titulo. El fondo se pinta al cerrarla, cuando
-// ya se sabe su alto, en un canal de debajo.
-class Tarjeta {
- public:
-  explicit Tarjeta(const char* titulo) {
-    dl_ = ImGui::GetWindowDrawList();
-    dl_->ChannelsSplit(2);
-    dl_->ChannelsSetCurrent(1);
-    inicio_ = ImGui::GetCursorScreenPos();
-    ancho_ = ImGui::GetContentRegionAvail().x;
-    g_interior = ancho_ - 2 * S(22);
-    ImGui::SetCursorScreenPos(ImVec2(inicio_.x + S(22), inicio_.y + S(18)));
-    ImGui::BeginGroup();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    dl_->AddRectFilled(ImVec2(p.x, p.y + S(3)), ImVec2(p.x + S(3), p.y + S(18)), kResalte);
-    ImGui::SetCursorScreenPos(ImVec2(p.x + S(11), p.y));
-    Fuente(true, 14.5f);
-    TextoColor(kTexto, titulo);
+// Cada bloque agrupa controles nativos, con navegación de teclado y mando.
+struct Seccion {
+  explicit Seccion(const char* titulo) {
+    ImGui::Spacing();
+    g_interior = ImGui::GetContentRegionAvail().x;
+    Fuente(true, 20);
+    TextoColor(kResalte, titulo);
     ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0, S(6)));
+    ImGui::Separator();
+    ImGui::PushID(titulo);
   }
-  ~Tarjeta() {
-    ImGui::Dummy(ImVec2(g_interior, 0));
-    ImGui::EndGroup();
-    const float alto = ImGui::GetItemRectMax().y - inicio_.y + S(18);
-    dl_->ChannelsSetCurrent(0);
-    const ImVec2 fin(inicio_.x + ancho_, inicio_.y + alto);
-    dl_->AddRectFilled(inicio_, fin, kTarjeta, S(6));
-    dl_->AddRect(inicio_, fin, kBorde, S(6));
-    dl_->ChannelsMerge();
-    ImGui::SetCursorScreenPos(ImVec2(inicio_.x, fin.y + S(16)));
-    ImGui::Dummy(ImVec2(0, 0));
+  ~Seccion() {
+    ImGui::PopID();
+    ImGui::Dummy(ImVec2(0, S(10)));
   }
-
- private:
-  ImDrawList* dl_;
-  ImVec2 inicio_;
-  float ancho_;
 };
 
 // Columna de la izquierda con la etiqueta; devuelve el ancho para el control.
@@ -277,97 +172,61 @@ float Fila(const char* etiqueta) {
   return g_interior - columna;
 }
 
-// Selector segmentado: todas las opciones a la vista, la elegida en blanco.
 bool Segmentado(const char* id, const std::vector<const char*>& opciones, int* sel, float ancho) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  const float alto = ImGui::GetFrameHeight() + S(6);
-  const int n = int(opciones.size());
-  dl->AddRectFilled(p, ImVec2(p.x + ancho, p.y + alto), kCampo, S(4));
-  dl->AddRect(p, ImVec2(p.x + ancho, p.y + alto), kBordeCampo, S(4));
-  bool cambio = false;
   ImGui::PushID(id);
-  for (int i = 0; i < n; ++i) {
-    const float x0 = p.x + ancho * i / n, x1 = p.x + ancho * (i + 1) / n;
-    ImGui::SetCursorScreenPos(ImVec2(x0, p.y));
-    ImGui::PushID(i);
-    if (ImGui::InvisibleButton("##seg", ImVec2(x1 - x0, alto)) && *sel != i) {
-      *sel = i;
-      cambio = true;
+  const float w = (ancho - S(4) * (opciones.size() - 1)) / opciones.size();
+  bool cambio = false;
+  const bool compacto = std::any_of(opciones.begin(), opciones.end(),
+                                    [&](const char* op) { return ImGui::CalcTextSize(op).x + S(16) > w; });
+  if (compacto) {
+    ImGui::SetNextItemWidth(ancho);
+    cambio = ImGui::Combo("##opciones", sel, opciones.data(), int(opciones.size()));
+  } else {
+    for (int i = 0; i < int(opciones.size()); ++i) {
+      if (i) ImGui::SameLine(0, S(4));
+      ImGui::PushID(i);
+      if (i == *sel) ImGui::PushStyleColor(ImGuiCol_Button, kHover);
+      bool pulsado = ImGui::Button(opciones[i], ImVec2(w, S(36)));
+      if (i == *sel) {
+        ImGui::PopStyleColor();
+        auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddLine({a.x, b.y}, b, kResalte, S(2));
+      }
+      if (pulsado) {
+        *sel = i;
+        cambio = true;
+      }
+      ImGui::PopID();
     }
-    const bool encima = ImGui::IsItemHovered();
-    ImGui::PopID();
-    const ImVec2 a(x0 + S(3), p.y + S(3)), b(x1 - S(3), p.y + alto - S(3));
-    ImU32 texto = kSuave;
-    if (i == *sel) {
-      dl->AddRectFilled(a, b, kResalte, S(3));
-      texto = kSobreResalte;
-    } else if (encima) {
-      dl->AddRectFilled(a, b, kHover, S(3));
-      texto = kTexto;
-    }
-    const char* et = opciones[i];
-    const ImVec2 t = ImGui::CalcTextSize(et);
-    dl->PushClipRect(a, b, true);
-    dl->AddText(ImVec2((x0 + x1 - t.x) * 0.5f, p.y + (alto - t.y) * 0.5f), texto, et);
-    dl->PopClipRect();
   }
   ImGui::PopID();
-  ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + alto));
-  ImGui::Dummy(ImVec2(ancho, S(4)));
   return cambio;
 }
 
-// Interruptor.
 bool Interruptor(const char* id, const char* etiqueta, bool* valor) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  const float alto = ImGui::GetFrameHeight();
-  const float pista_h = S(22), pista_w = S(40);
   ImGui::PushID(id);
-  const bool pulsado = ImGui::InvisibleButton("##int", ImVec2(g_interior, alto));
-  const bool encima = ImGui::IsItemHovered();
+  const bool cambio = ImGui::Checkbox(etiqueta, valor);
   ImGui::PopID();
-  if (pulsado) *valor = !*valor;
-  const float y = p.y + (alto - pista_h) * 0.5f;
-  const ImU32 fondo = *valor ? (encima ? kResalteHover : kResalte) : (encima ? kHover : kCampo);
-  dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + pista_w, y + pista_h), fondo, pista_h * 0.5f);
-  if (!*valor) dl->AddRect(ImVec2(p.x, y), ImVec2(p.x + pista_w, y + pista_h), kBordeCampo, pista_h * 0.5f);
-  const float r = pista_h * 0.5f - S(3);
-  const float cx = *valor ? p.x + pista_w - S(3) - r : p.x + S(3) + r;
-  dl->AddCircleFilled(ImVec2(cx, y + pista_h * 0.5f), r, *valor ? kSobreResalte : kSuave);
-  dl->AddText(ImVec2(p.x + pista_w + S(12), p.y + (alto - ImGui::GetFontSize()) * 0.5f), kTexto, etiqueta);
-  return pulsado;
+  return cambio;
 }
 
 bool Boton(const char* etiqueta, bool primario, ImVec2 tam, bool activo = true) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  const bool pulsado = ImGui::InvisibleButton(etiqueta, tam) && activo;
-  const bool encima = ImGui::IsItemHovered() && activo;
-  const bool abajo = ImGui::IsItemActive() && activo;
-  ImU32 fondo, borde, texto;
-  if (!activo) {
-    fondo = kTarjeta, borde = kBorde, texto = kNota;
-  } else if (primario) {
-    fondo = abajo ? kSuave : encima ? kResalteHover : kResalte;
-    borde = fondo, texto = kSobreResalte;
-  } else {
-    fondo = abajo ? kCampo : encima ? kHover : kTarjeta;
-    borde = encima ? kResalte : kBordeCampo, texto = kTexto;
+  ImGui::BeginDisabled(!activo);
+  if (primario) {
+    ImGui::PushStyleColor(ImGuiCol_Button, kResalte);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kResalteHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, kResalteHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, kSobreResalte);
   }
-  const ImVec2 q(p.x + tam.x, p.y + tam.y);
-  dl->AddRectFilled(p, q, fondo, S(4));
-  dl->AddRect(p, q, borde, S(4));
-  // Lo que va tras "##" es el identificador, no se pinta.
-  const char* fin = std::strstr(etiqueta, "##");
-  if (!fin) fin = etiqueta + std::strlen(etiqueta);
-  const ImVec2 t = ImGui::CalcTextSize(etiqueta, fin);
-  dl->AddText(ImVec2(p.x + (tam.x - t.x) * 0.5f, p.y + (tam.y - t.y) * 0.5f), texto, etiqueta, fin);
+  const bool pulsado = ImGui::Button(etiqueta, tam);
+  if (primario) ImGui::PopStyleColor(4);
+  ImGui::EndDisabled();
   return pulsado;
 }
 
-std::string ConId(const char* texto, const char* id) { return std::string(texto) + "##" + id; }
+std::string ConId(const char* texto, const char* id) {
+  return std::string(texto) + "##" + id;
+}
 
 // ---- Controles atados a un cvar ------------------------------------------------
 
@@ -397,7 +256,7 @@ void ComboCvar(const char* etiqueta, const char* cvar, const std::vector<Opcion>
   const std::string actual = sel >= 0 ? Et(ops[size_t(sel)].etiqueta) : Cv(cvar);
   ImGui::SetNextItemWidth(ancho);
   ImGui::PushID(cvar);
-  if (ImGui::BeginCombo("##combo", actual.c_str())) {
+  if (ImGui::BeginCombo("##combo", actual.c_str(), ImGuiComboFlags_HeightLarge)) {
     for (size_t i = 0; i < ops.size(); ++i) {
       if (ImGui::Selectable(Et(ops[i].etiqueta), int(i) == sel)) PonerCv(cvar, ops[i].valor);
       if (int(i) == sel) ImGui::SetItemDefaultFocus();
@@ -413,64 +272,21 @@ void BoolCvar(const char* etiqueta, const char* cvar, bool invertir = false) {
   if (Interruptor(cvar, etiqueta, &v)) PonerCv(cvar, (v != invertir) ? "true" : "false");
 }
 
-void Separador() { ImGui::Dummy(ImVec2(0, S(6))); }
-
-#if defined(__ANDROID__)
-// Desplazamiento tactil de la ventana actual: arrastrar el dedo en vertical la mueve, y al soltarlo sigue con
-// inercia. Si el arrastre empezo sobre un boton, se cancela su pulsacion (no se pulsa al soltar); los arrastres
-// horizontales siguen siendo de los controles (barras, selectores).
-void DesplazarConDedo() {
-  // State per scrolling area (the page and the side menu), so dragging one does not move the other.
-  struct Arrastre {
-    bool arrastrando = false;
-    float inercia = 0.0f;
-  };
-  static std::unordered_map<ImGuiID, Arrastre> estados;
-  auto& [arrastrando, inercia] = estados[ImGui::GetCurrentWindow()->ID];
-  const ImGuiIO& io = ImGui::GetIO();
-  if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    if (!arrastrando) {
-      const ImVec2 d = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f);
-      if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-          std::abs(d.y) > S(12) && std::abs(d.y) > std::abs(d.x) * 1.5f) {
-        arrastrando = true;
-        ImGui::ClearActiveID();
-      }
-    }
-    if (arrastrando) {
-      ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
-      inercia = io.MouseDelta.y;
-    }
-    return;
-  }
-  arrastrando = false;
-  if (std::abs(inercia) > 0.5f) {
-    ImGui::SetScrollY(ImGui::GetScrollY() - inercia);
-    inercia *= 0.92f;
-  } else {
-    inercia = 0.0f;
-  }
+void Separador() {
+  ImGui::Dummy(ImVec2(0, S(6)));
 }
-#endif
 
-constexpr Icono kIconos[] = {Icono::kInicio,   Icono::kGraficos, Icono::kControles, Icono::kAudio,
-                             Icono::kPartidas, Icono::kTrucos,   Icono::kConfig,    Icono::kAcerca};
-// Iconos del menu principal del juego para cada pagina (arte/, ver LeerArte); sin ellos, los dibujados. Audio no
-// tiene equivalente en el juego.
-constexpr const char* kIconosArte[] = {"icono-career.png",          "icono-customize-car.png", "icono-quick-race.png",
-                                       nullptr,                     "icono-profile-manager.png", "icono-bounty.png",
-                                       "icono-options.png",         "icono-rap-sheet.png"};
-constexpr const char* kTitulos[] = {"nav.inicio",   "nav.graficos", "nav.controles", "nav.audio",
-                                    "nav.partidas", "nav.trucos",   "nav.config",    "nav.acerca"};
+constexpr const char* kTitulos[] = {"nav.inicio", "nav.graficos", "nav.controles", "nav.audio", "nav.partidas",
+                                    "nav.trucos", "nav.config",   "diag",          "nav.acerca"};
 
 std::string Tamano(uint64_t bytes) {
   char buf[32];
-  if (bytes >= 1024 * 1024) std::snprintf(buf, sizeof(buf), "%.1f MB", bytes / 1048576.0);
-  else std::snprintf(buf, sizeof(buf), "%.0f KB", bytes / 1024.0);
+  if (bytes >= 1024 * 1024)
+    std::snprintf(buf, sizeof(buf), "%.1f MB", bytes / 1048576.0);
+  else
+    std::snprintf(buf, sizeof(buf), "%.0f KB", bytes / 1024.0);
   return buf;
 }
-
-float AnchoLateral(float ancho) { return std::clamp(ancho * 0.22f, S(220), S(300)); }
 
 }  // namespace
 
@@ -480,20 +296,9 @@ float AnchoLateral(float ancho) { return std::clamp(ancho * 0.22f, S(220), S(300
 
 void CargarFuentes(ImFontAtlas* atlas) {
   std::vector<std::pair<std::filesystem::path, std::filesystem::path>> candidatas;
-#if defined(_WIN32)
   const char* windir = std::getenv("WINDIR");
   const std::filesystem::path fuentes = std::filesystem::path(windir ? windir : "C:\\Windows") / "Fonts";
   candidatas.push_back({fuentes / "segoeui.ttf", fuentes / "segoeuib.ttf"});
-#elif defined(__ANDROID__)
-  // Android's system fonts (Roboto since 4.0; DroidSans on older or trimmed builds).
-  candidatas.push_back({"/system/fonts/Roboto-Regular.ttf", "/system/fonts/Roboto-Bold.ttf"});
-  candidatas.push_back({"/system/fonts/Roboto-Regular.ttf", "/system/fonts/Roboto-Regular.ttf"});
-  candidatas.push_back({"/system/fonts/DroidSans.ttf", "/system/fonts/DroidSans-Bold.ttf"});
-#else
-  candidatas.push_back({"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"});
-  candidatas.push_back({"/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"});
-#endif
   std::error_code ec;
   for (const auto& [normal, negrita] : candidatas) {
     if (!std::filesystem::is_regular_file(normal, ec)) continue;
@@ -505,19 +310,69 @@ void CargarFuentes(ImFontAtlas* atlas) {
 }
 
 namespace {
-int g_pantalla_completa_preferida = -1;  // -1: sin decidir aun; 0/1 lo que habia en nfsmw.toml
+struct PantallaGuardada {
+  bool activa = false;
+  std::string fullscreen;
+  std::string borderless;
+  std::string width;
+  std::string height;
+};
+PantallaGuardada g_pantalla_guardada;
+
+struct InfoMonitor {
+  uint32_t ancho = 1920;
+  uint32_t alto = 1080;
+  float hz = 60.0f;
+};
+
+InfoMonitor ConsultarMonitor(int monitor_index) {
+  InfoMonitor info;
+  SDL_DisplayID elegido = 0;
+  if (monitor_index > 0) {
+    int cantidad = 0;
+    if (auto* pantallas = SDL_GetDisplays(&cantidad)) {
+      if (monitor_index <= cantidad) elegido = pantallas[monitor_index - 1];
+      SDL_free(pantallas);
+    }
+  }
+  if (elegido == 0) elegido = SDL_GetPrimaryDisplay();
+  if (elegido != 0) {
+    if (const SDL_DisplayMode* modo = SDL_GetDesktopDisplayMode(elegido)) {
+      if (modo->w > 0 && modo->h > 0) {
+        info.ancho = uint32_t(modo->w);
+        info.alto = uint32_t(modo->h);
+        info.hz = modo->refresh_rate > 0.0f ? modo->refresh_rate : 60.0f;
+      }
+    }
+  }
+  return info;
+}
+
+std::string EtiquetaResolucionAuto() {
+  const auto mon = ConsultarMonitor(std::atoi(Cv("monitor").c_str()));
+  const auto res = nfsmw::renderer::display::ResolveAutoInternalResolution(mon.ancho, mon.alto);
+  return std::string(T("auto_corto")) + " (" + std::to_string(res.width) + " × " + std::to_string(res.height) + ")";
+}
 }  // namespace
+
+void ActualizarMonitorDetectado() {
+  const auto mon = ConsultarMonitor(std::atoi(Cv("monitor").c_str()));
+  nfsmw::renderer::display::SetMonitorSize(mon.ancho, mon.alto);
+}
 
 void PrepararVentana() {
   if (REXCVAR_GET(nfsmw_lanzador_omitir) || !REXCVAR_GET(nfsmw_lanzador)) return;  // arranca directo al juego
-#if defined(__ANDROID__)
-  // A phone has no windowed mode: full screen hides the system bars and gives the launcher the whole display.
-  g_pantalla_completa_preferida = 1;
-  rex::cvar::SetFlagByName("fullscreen", "true");
-#else
-  g_pantalla_completa_preferida = Cv("fullscreen") == "true" ? 1 : 0;
-  rex::cvar::SetFlagByName("fullscreen", "false");
-#endif
+  // El lanzador abre siempre en una ventana comoda y con bordes (1280x760), sin heredar
+  // pantalla completa, modo sin bordes ni tamanos de juego como 1920x1080 o 4K.
+  g_pantalla_guardada.activa = true;
+  g_pantalla_guardada.fullscreen = Cv("fullscreen");
+  g_pantalla_guardada.borderless = Cv("window_borderless");
+  g_pantalla_guardada.width = Cv("window_width");
+  g_pantalla_guardada.height = Cv("window_height");
+  PonerCv("fullscreen", "false");
+  PonerCv("window_borderless", "false");
+  PonerCv("window_width", "1280");
+  PonerCv("window_height", "760");
 }
 
 bool DebeMostrarse() {
@@ -530,18 +385,14 @@ bool DebeMostrarse() {
   return REXCVAR_GET(nfsmw_lanzador);
 }
 
-// La ISO se juega tal cual (el runtime la monta) salvo en la Switch, que no puede mapearla y la extrae una vez.
-#if REX_PLATFORM_SWITCH
-constexpr bool kIsoDirecta = false;
-#else
-constexpr bool kIsoDirecta = true;
-#endif
-
 // La imagen tiene el juego. Se mira una vez por ruta y tamano: EstadoJuego se llama en cada fotograma.
 bool ImagenValida(const std::filesystem::path& imagen) {
   static std::string clave;
   static bool valida = false;
-  const std::string actual = rex::path_to_utf8(imagen) + "|" + std::to_string(iso::TamanoImagen(imagen));
+  std::error_code ec;
+  const auto fecha = std::filesystem::last_write_time(imagen, ec).time_since_epoch().count();
+  const std::string actual =
+      rex::path_to_utf8(imagen) + "|" + std::to_string(iso::TamanoImagen(imagen)) + "|" + std::to_string(fecha);
   if (actual != clave) {
     clave = actual;
     valida = iso::EsImagenDelJuego(imagen);
@@ -549,40 +400,14 @@ bool ImagenValida(const std::filesystem::path& imagen) {
   return valida;
 }
 
-// The game copy in nfsmw_juego (or `por_defecto`), ready to open: an Android document (content://..., picked with
-// no storage permission) is opened once per process and read through /proc/self/fd/N.
 std::filesystem::path JuegoGuardado(const std::filesystem::path& por_defecto) {
   const std::string guardado = REXCVAR_GET(nfsmw_juego);
   if (guardado.empty()) return por_defecto;
-  if (guardado.rfind("content://", 0) == 0) return sistema::AbrirDocumento(guardado);
   return DesdeUtf8(guardado);
 }
 
-// What the launcher shows for nfsmw_juego: the path, or the file name of an Android document.
-std::string JuegoParaMostrar(const std::filesystem::path& por_defecto) {
-  const std::string guardado = REXCVAR_GET(nfsmw_juego);
-  if (guardado.empty()) return por_defecto.empty() ? std::string() : rex::path_to_utf8(por_defecto);
-  if (guardado.rfind("content://", 0) != 0) return guardado;
-  // content://.../document/primary%3AXbox%20360%2FNeed%20for%20Speed.iso -> Need for Speed.iso
-  std::string nombre;
-  for (size_t i = 0; i < guardado.size(); ++i) {
-    if (guardado[i] == '%' && i + 2 < guardado.size()) {
-      nombre += char(std::strtol(guardado.substr(i + 1, 2).c_str(), nullptr, 16));
-      i += 2;
-    } else {
-      nombre += guardado[i];
-    }
-  }
-  const size_t corte = nombre.find_last_of("/:");
-  return corte == std::string::npos ? nombre : nombre.substr(corte + 1);
-}
-
 std::filesystem::path CarpetaGuardada(const std::filesystem::path& por_defecto) {
-  const auto juego = JuegoGuardado(por_defecto);
-  if (juego.empty()) return {};
-  if (EsIso(juego) && !kIsoDirecta)
-    return iso::CopiaValida(CarpetaExtraccion(), juego) ? CarpetaExtraccion() : juego;
-  return juego;
+  return JuegoGuardado(por_defecto);
 }
 
 // ============================================================================
@@ -592,17 +417,18 @@ std::filesystem::path CarpetaGuardada(const std::filesystem::path& por_defecto) 
 Lanzador::Lanzador(rex::ui::ImGuiDrawer* drawer, std::filesystem::path juego_por_defecto, Callbacks callbacks)
     : rex::ui::ImGuiDialog(drawer),
       callbacks_(std::move(callbacks)),
-      juego_por_defecto_(std::move(juego_por_defecto)),
-      pantalla_completa_(g_pantalla_completa_preferida >= 0 ? g_pantalla_completa_preferida == 1
-                                                            : Cv("fullscreen") == "true") {
+      juego_por_defecto_(std::move(juego_por_defecto)) {
+  if (g_pantalla_guardada.activa) {
+    g_pantalla_guardada.activa = false;
+    PonerCv("fullscreen", g_pantalla_guardada.fullscreen);
+    PonerCv("window_borderless", g_pantalla_guardada.borderless);
+    PonerCv("window_width", g_pantalla_guardada.width);
+    PonerCv("window_height", g_pantalla_guardada.height);
+  }
   for (const char* nombre : kAjustesConReinicio) valores_iniciales_.push_back(Cv(nombre));
-#if !defined(__ANDROID__)
-  if (callbacks_.pantalla_completa) callbacks_.pantalla_completa(false);
-#endif
   // Comprueba si el arranque anterior fallo antes de presentar fotogramas estables.
   recuperacion_modo_seguro_ = perfiles::RecuperarSiFalloArranquePrevio();
   if (recuperacion_modo_seguro_) {
-    pantalla_completa_ = false;
     if (callbacks_.guardar) callbacks_.guardar();
   }
 }
@@ -617,18 +443,13 @@ Lanzador::Estado Lanzador::EstadoJuego() const {
   if (juego.empty()) return Estado::kNinguno;
   std::error_code ec;
   if (!std::filesystem::exists(juego, ec) && !iso::EsImagen(juego)) return Estado::kFalta;
-  if (EsIso(juego)) {
-    if (kIsoDirecta) return ImagenValida(juego) ? Estado::kIsoLista : Estado::kInvalida;
-    return iso::CopiaValida(CarpetaExtraccion(), juego) ? Estado::kIsoLista : Estado::kIsoNueva;
-  }
+  if (EsIso(juego)) return ImagenValida(juego) ? Estado::kIsoLista : Estado::kInvalida;
   return iso::EsCarpetaDelJuego(juego) ? Estado::kCarpeta : Estado::kInvalida;
 }
 
 std::filesystem::path Lanzador::CarpetaJuego() const {
   switch (EstadoJuego()) {
     case Estado::kIsoLista:
-      if (kIsoDirecta) return JuegoGuardado(juego_por_defecto_);
-      return CarpetaExtraccion();
     case Estado::kCarpeta:
       return JuegoGuardado(juego_por_defecto_);
     default:
@@ -650,7 +471,6 @@ void Lanzador::ArrancarTarea(Tarea tarea) {
   {
     std::lock_guard<std::mutex> l(mutex_);
     error_.clear();
-    detalle_.clear();
   }
   fase_ = 0;
   hechos_ = 0;
@@ -659,32 +479,18 @@ void Lanzador::ArrancarTarea(Tarea tarea) {
   tarea_terminada_ = false;
   tarea_ = tarea;
 
-  if (tarea == Tarea::kExtraer) {
-    const auto imagen = JuegoGuardado(juego_por_defecto_);
-    hilo_ = std::thread([this, imagen] {
-      const std::string error = iso::Extraer(imagen, CarpetaExtraccion(),
-                                             [this](const std::string& fichero, int hechos, int total) {
-                                               std::lock_guard<std::mutex> l(mutex_);
-                                               detalle_ = fichero;
-                                               hechos_ = hechos;
-                                               total_ = total;
-                                             },
-                                             cancelar_);
-      std::lock_guard<std::mutex> l(mutex_);
-      error_ = cancelar_ ? std::string() : error;
-      tarea_terminada_ = true;
-    });
-  } else {
+  {
     const auto carpeta = CarpetaJuego();
     const auto salida = BibliotecaDe(EdicionJuego());
     hilo_ = std::thread([this, carpeta, salida] {
-      const std::string error = shaders::Generar(carpeta, salida,
-                                                 [this](shaders::Fase fase, int hechos, int total) {
-                                                   fase_ = int(fase);
-                                                   hechos_ = hechos;
-                                                   total_ = total;
-                                                 },
-                                                 cancelar_);
+      const std::string error = shaders::Generar(
+          carpeta, salida,
+          [this](shaders::Fase fase, int hechos, int total) {
+            fase_ = int(fase);
+            hechos_ = hechos;
+            total_ = total;
+          },
+          cancelar_);
       std::lock_guard<std::mutex> l(mutex_);
       error_ = cancelar_ ? std::string() : error;
       tarea_terminada_ = true;
@@ -697,11 +503,11 @@ std::string Lanzador::EdicionJuego() const {
   if (carpeta.empty()) return {};
   // La clave incluye la fecha del default.xex: una ISO nueva extraida en la misma carpeta se vuelve a mirar.
   std::error_code ec;
-  const auto xex = carpeta / "default.xex";
-  const std::string clave = rex::path_to_utf8(carpeta) + "|" +
-                            // long long: libc++ counts file time in __int128, which to_string does not take.
-                            std::to_string(static_cast<long long>(
-                                std::filesystem::last_write_time(xex, ec).time_since_epoch().count()));
+  const auto xex = iso::EsImagen(carpeta) ? carpeta : carpeta / "default.xex";
+  const std::string clave =
+      rex::path_to_utf8(carpeta) + "|" +
+      // long long: libc++ counts file time in __int128, which to_string does not take.
+      std::to_string(static_cast<long long>(std::filesystem::last_write_time(xex, ec).time_since_epoch().count()));
   if (clave != edicion_clave_) {
     edicion_clave_ = clave;
     edicion_juego_ = edicion::Detectar(carpeta);
@@ -711,31 +517,21 @@ std::string Lanzador::EdicionJuego() const {
 
 void Lanzador::Jugar() {
   const Estado estado = EstadoJuego();
-  // Antes de nada, lo que hace falta para arrancar: la copia extraida y la
-  // biblioteca de shaders. Si luego hay que reiniciar, el proceso nuevo
-  // arranca directo y ya lo necesita todo hecho.
-  if (estado == Estado::kIsoNueva) {
-    jugar_al_terminar_ = true;
-    ArrancarTarea(Tarea::kExtraer);
-    return;
-  }
   if (estado != Estado::kIsoLista && estado != Estado::kCarpeta) return;
   const std::string ed = EdicionJuego();
+  if (ed.empty()) return;
   if (!HayBiblioteca(ed) && shaders::PuedeGenerar()) {
     jugar_al_terminar_ = true;
     ArrancarTarea(Tarea::kShaders);
     return;
   }
 
-  PonerCv("fullscreen", pantalla_completa_ ? "true" : "false");
   // La biblioteca de shaders es la de la edicion de la copia, aunque la juegue el ejecutable de otra.
   PonerCv("nfsmw_edicion_copia", ed);
+  ActualizarMonitorDetectado();
   callbacks_.guardar();
-  // Copia que juega el modulo de otra edicion: en Windows se relanza este mismo nfsmw.exe con ese modulo; en
-  // los demas, su ejecutable, que esta al lado de este.
+  // The host chooses the game DLL before displaying the launcher.
   if (!ed.empty() && edicion::Familia(ed) != edicion::Propia()) {
-#if !defined(__ANDROID__)
-    // On Android the modules are inside the APK (libmain_<edicion>.so), with no file of their own to look for.
     const auto modulo = edicion::Modulo(edicion::Familia(ed));
     std::error_code ec;
     if (!std::filesystem::is_regular_file(modulo, ec)) {
@@ -743,12 +539,7 @@ void Lanzador::Jugar() {
       error_ = std::string(T("ed.falta_exe")) + " " + rex::path_to_utf8(modulo.filename());
       return;
     }
-#endif
-#if defined(_WIN32) || defined(__ANDROID__)
     if (sistema::Relanzar("--nfsmw_lanzador_omitir=true --nfsmw_modulo=" + edicion::Familia(ed))) callbacks_.salir();
-#else
-    if (sistema::Lanzar(modulo, "--nfsmw_lanzador_omitir=true")) callbacks_.salir();
-#endif
     return;
   }
   if (NecesitaReinicio()) {
@@ -756,19 +547,25 @@ void Lanzador::Jugar() {
       callbacks_.salir();
       return;
     }
-    // Sin reinicio posible se arranca con lo que hay; lo pendiente valdra la proxima vez.
+    error_ = "Could not restart. Close ReLifted and try again.";
+    pagina_ = kInicio;
+    return;
   }
 
   const auto carpeta = CarpetaJuego();
   // Resolucion interna y limite de fps al modo de video, ahora que estan decididos.
   nfsmw::ajustes::AplicarAjustesGraficos();
   auto jugar = callbacks_.jugar;
-  auto pantalla_completa = callbacks_.pantalla_completa;
-  const bool ir_completa = pantalla_completa_;
+  auto aplicar_pantalla = callbacks_.aplicar_pantalla;
+  const bool ir_completa = Cv("fullscreen") == "true";
+  const bool ir_sin_bordes = !ir_completa && Cv("window_borderless") == "true";
+  const uint32_t ancho_v = uint32_t(std::max(0, std::atoi(Cv("window_width").c_str())));
+  const uint32_t alto_v = uint32_t(std::max(0, std::atoi(Cv("window_height").c_str())));
+  const int32_t mon = std::atoi(Cv("monitor").c_str());
   Close();
   // Arrancar el juego y cambiar de modo de ventana en mitad del fotograma de ImGui no es seguro: despues.
-  callbacks_.diferir([jugar, pantalla_completa, ir_completa, carpeta] {
-    if (pantalla_completa) pantalla_completa(ir_completa);
+  callbacks_.diferir([jugar, aplicar_pantalla, ir_completa, ir_sin_bordes, ancho_v, alto_v, mon, carpeta] {
+    if (aplicar_pantalla) aplicar_pantalla(ir_completa, ir_sin_bordes, ancho_v, alto_v, mon);
     jugar(carpeta);
   });
 }
@@ -817,12 +614,18 @@ static void PasarMandosAImGui(ImGuiIO& io) {
     SDL_GamepadButton boton;
   };
   static constexpr Boton kBotones[] = {
-      {ImGuiKey_GamepadFaceDown, SDL_GAMEPAD_BUTTON_SOUTH},       {ImGuiKey_GamepadFaceRight, SDL_GAMEPAD_BUTTON_EAST},
-      {ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST},        {ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH},
-      {ImGuiKey_GamepadDpadUp, SDL_GAMEPAD_BUTTON_DPAD_UP},       {ImGuiKey_GamepadDpadDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN},
-      {ImGuiKey_GamepadDpadLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT},   {ImGuiKey_GamepadDpadRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
-      {ImGuiKey_GamepadL1, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},     {ImGuiKey_GamepadR1, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
-      {ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START},          {ImGuiKey_GamepadBack, SDL_GAMEPAD_BUTTON_BACK},
+      {ImGuiKey_GamepadFaceDown, SDL_GAMEPAD_BUTTON_SOUTH},
+      {ImGuiKey_GamepadFaceRight, SDL_GAMEPAD_BUTTON_EAST},
+      {ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST},
+      {ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH},
+      {ImGuiKey_GamepadDpadUp, SDL_GAMEPAD_BUTTON_DPAD_UP},
+      {ImGuiKey_GamepadDpadDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+      {ImGuiKey_GamepadDpadLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+      {ImGuiKey_GamepadDpadRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+      {ImGuiKey_GamepadL1, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+      {ImGuiKey_GamepadR1, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+      {ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START},
+      {ImGuiKey_GamepadBack, SDL_GAMEPAD_BUTTON_BACK},
   };
   for (const Boton& b : kBotones) {
     bool pulsado = false;
@@ -850,8 +653,10 @@ static void PasarMandosAImGui(ImGuiIO& io) {
 void Lanzador::OnDraw(ImGuiIO& io) {
   PasarMandosAImGui(io);
   if (tarea_ == Tarea::kNinguna) {
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) pagina_ = Pagina((pagina_ + kNumPaginas - 1) % kNumPaginas);
-    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) pagina_ = Pagina((pagina_ + 1) % kNumPaginas);
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageUp)))
+      pagina_ = Pagina((pagina_ + kNumPaginas - 1) % kNumPaginas);
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_PageDown)))
+      pagina_ = Pagina((pagina_ + 1) % kNumPaginas);
   }
   if (tarea_terminada_.exchange(false)) {
     if (hilo_.joinable()) hilo_.join();
@@ -863,19 +668,14 @@ void Lanzador::OnDraw(ImGuiIO& io) {
     }
     const bool seguir = jugar_al_terminar_ && ok;
     jugar_al_terminar_ = false;
+    if (!ok) pagina_ = kInicio;
     if (seguir) {
       Jugar();
       if (tarea_ == Tarea::kNinguna) return;  // el lanzador ya se cerro
     }
   }
 
-#if defined(__ANDROID__)
-  // A phone packs ~1080 rows into 6-7 cm: the PC proportion (900 rows) would leave text about a millimetre tall and
-  // buttons too small for a finger. But the layout needs about 600 x 1100 units to fit, so the scale stops there.
-  escala_ = std::clamp(std::min(io.DisplaySize.y / 600.0f, io.DisplaySize.x / 1100.0f), 1.0f, 3.5f);
-#else
-  escala_ = std::clamp(io.DisplaySize.y / 780.0f, 0.85f, 2.9f);
-#endif
+  escala_ = std::clamp(std::min(io.DisplaySize.y / 750.f, io.DisplaySize.x / 1100.f), .58f, 3.f);
   g_escala = escala_;
 
   ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -898,13 +698,16 @@ void Lanzador::OnDraw(ImGuiIO& io) {
   ImGui::PushStyleColor(ImGuiCol_Header, C(kHover));
   ImGui::PushStyleColor(ImGuiCol_HeaderHovered, C(kBorde));
   ImGui::PushStyleColor(ImGuiCol_HeaderActive, C(kBorde));
-  ImGui::PushStyleColor(ImGuiCol_Button, C(kHover));
+  ImGui::PushStyleColor(ImGuiCol_Button, C(kCampo));
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, C(kBorde));
   ImGui::PushStyleColor(ImGuiCol_SliderGrab, C(kResalte));
   ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, C(kResalteHover));
   ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, C(IM_COL32(0, 0, 0, 0)));
   ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, C(kBordeCampo));
-  constexpr int kColores = 17;
+  ImGui::PushStyleColor(ImGuiCol_CheckMark, kResalte);
+  ImGui::PushStyleColor(ImGuiCol_Separator, kBorde);
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, kHover);
+  constexpr int kColores = 20;
 
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
@@ -914,38 +717,44 @@ void Lanzador::OnDraw(ImGuiIO& io) {
     if (tarea_ != Tarea::kNinguna) {
       DibujarTarea();
     } else {
-      const float lateral = AnchoLateral(ancho);
-      const float pie = S(84);
-      DibujarLateral(alto);
-
-      ImGui::SetCursorScreenPos(ImVec2(lateral + S(36), S(30)));
-#if defined(__ANDROID__)
-      // En el movil la pagina se desplaza con el dedo (DesplazarConDedo): sin barra.
-      constexpr ImGuiWindowFlags kFlagsPagina = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar;
-#else
-      constexpr ImGuiWindowFlags kFlagsPagina = ImGuiWindowFlags_NoBackground;
-#endif
-      ImGui::BeginChild("##pagina", ImVec2(ancho - lateral - S(72), alto - pie - S(46)), ImGuiChildFlags_None,
-                        kFlagsPagina);
-#if defined(__ANDROID__)
-      DesplazarConDedo();
-#endif
-      DibujarAviso(ancho - lateral - S(72));
-      Fuente(true, 30);
-      ImGui::TextUnformatted(T(kTitulos[pagina_]));
-      ImGui::PopFont();
-      ImGui::Dummy(ImVec2(0, S(6)));
+      const float margen = std::max(S(34), (ancho - S(1330)) / 2);
+      DibujarCabecera(ancho, margen);
+      ImGui::SetCursorScreenPos({margen, S(100)});
+      ImGui::PushID(int(pagina_));
+      ImGui::BeginChild("contenido", {ancho - 2 * margen, std::max(S(40), alto - S(193))});
+      g_interior = ImGui::GetContentRegionAvail().x;
+      DibujarAviso(g_interior);
       switch (pagina_) {
-        case kInicio: DibujarInicio(); break;
-        case kGraficos: DibujarGraficos(); break;
-        case kControles: DibujarControles(); break;
-        case kAudio: DibujarAudio(); break;
-        case kPartidas: DibujarPartidas(); break;
-        case kTrucos: DibujarTrucos(); break;
-        case kConfig: DibujarConfig(); break;
-        default: DibujarAcerca(); break;
+        case kInicio:
+          DibujarInicio();
+          break;
+        case kGraficos:
+          DibujarGraficos();
+          break;
+        case kControles:
+          DibujarControles();
+          break;
+        case kAudio:
+          DibujarAudio();
+          break;
+        case kPartidas:
+          DibujarPartidas();
+          break;
+        case kTrucos:
+          DibujarTrucos();
+          break;
+        case kConfig:
+          DibujarConfig();
+          break;
+        case kDiagnostico:
+          DibujarDiagnostico();
+          break;
+        default:
+          DibujarAcerca();
+          break;
       }
       ImGui::EndChild();
+      ImGui::PopID();
       DibujarPie(ancho, alto);
     }
     ImGui::PopFont();
@@ -973,133 +782,73 @@ void Lanzador::DibujarAviso(float ancho) {
   ImGui::Dummy(ImVec2(0, 0));
 }
 
-void Lanzador::DibujarLateral(float alto) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const float ancho = AnchoLateral(ImGui::GetIO().DisplaySize.x);
-  dl->AddRectFilled(ImVec2(0, 0), ImVec2(ancho, alto), kBarra);
-  // El grano de los menus del juego, muy suave.
-  if (const Arte* grano = LeerArte("grano.png", true)) {
-    const float lado = S(512);
-    dl->AddImage(reinterpret_cast<ImTextureID>(grano->textura.get()), ImVec2(0, 0), ImVec2(ancho, alto),
-                 ImVec2(0, 0), ImVec2(ancho / lado, alto / lado), IM_COL32(255, 255, 255, 22));
+void Lanzador::DibujarCabecera(float ancho, float margen) {
+  auto* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled({0, 0}, {ancho, S(78)}, kBarra);
+  dl->AddLine({0, S(78)}, {ancho, S(78)}, kBorde);
+  for (int i = 0; i < 3; ++i) {
+    float x = margen + S(10 * i);
+    dl->AddQuadFilled({x, S(49)}, {x + S(9), S(28)}, {x + S(16), S(28)}, {x + S(7), S(49)}, i == 2 ? kResalte : kTexto);
   }
-  dl->AddLine(ImVec2(ancho, 0), ImVec2(ancho, alto), kBorde);
-
-  // Titulo: el logo del juego (arte/logo-mw.png) o, sin el, el nombre en texto.
-  const float x = S(28);
-#if defined(__ANDROID__)
-  const char* subtitulo = T("app.subtitulo_android");
-#else
-  const char* subtitulo = T("app.subtitulo");
-#endif
-  if (const Arte* logo = LeerArte("logo-mw.png")) {
-    const float w = ancho - 2 * S(22), h = w * float(logo->alto) / float(logo->ancho);
-    dl->AddImage(reinterpret_cast<ImTextureID>(logo->textura.get()), ImVec2(S(22), S(30)), ImVec2(S(22) + w, S(30) + h));
-  } else {
-    Fuente(true, 14);
-    dl->AddText(ImVec2(x + S(1), S(34)), kSuave, "NEED FOR SPEED");
-    ImGui::PopFont();
-    Fuente(true, 30);
-    dl->AddText(ImVec2(x, S(52)), kTexto, "MOST WANTED");
-    ImGui::PopFont();
-  }
-  Fuente(false, 14);
-  dl->AddText(ImVec2(x, S(92)), kNota, subtitulo);
+  Fuente(true, 21);
+  dl->AddText({margen + S(43), S(27)}, kTexto, "ReLifted");
   ImGui::PopFont();
-  dl->AddRectFilled(ImVec2(x, S(122)), ImVec2(x + S(36), S(124)), kResalte);
-
-  // Menu, in its own scrolling area: on a phone in landscape the eight pages do not fit below the logo, and the
-  // last ones (Partidas, Trucos...) were out of reach. Dragged with the finger like the page.
-  const float y_menu = S(140);
-  ImGui::SetCursorScreenPos(ImVec2(0, y_menu));
-  ImGui::BeginChild("##menu", ImVec2(ancho, alto - y_menu), ImGuiChildFlags_None,
-                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-#if defined(__ANDROID__)
-  DesplazarConDedo();
-#endif
-  dl = ImGui::GetWindowDrawList();
-  float y = ImGui::GetCursorScreenPos().y + S(16);
-  for (int i = 0; i < kNumPaginas; ++i) {
-    const ImVec2 a(S(14), y), b(ancho - S(14), y + S(50));
-    ImGui::SetCursorScreenPos(a);
-    ImGui::PushID(i);
-    if (ImGui::InvisibleButton("##nav", ImVec2(b.x - a.x, b.y - a.y))) pagina_ = Pagina(i);
-    const bool encima = ImGui::IsItemHovered();
-    ImGui::PopID();
-    const bool activa = pagina_ == i;
-    if (activa || encima) dl->AddRectFilled(a, b, activa ? kTarjeta : kHover, S(4));
-    if (activa) dl->AddRectFilled(ImVec2(a.x, a.y + S(12)), ImVec2(a.x + S(3), b.y - S(12)), kResalte);
-    const ImU32 color = activa || encima ? kTexto : kSuave;
-    const ImVec2 centro(a.x + S(34), a.y + S(25));
-    if (const Arte* icono = kIconosArte[i] ? LeerArte(kIconosArte[i]) : nullptr) {
-      const float m = S(14);
-      dl->AddImage(reinterpret_cast<ImTextureID>(icono->textura.get()), ImVec2(centro.x - m, centro.y - m),
-                   ImVec2(centro.x + m, centro.y + m), ImVec2(0, 0), ImVec2(1, 1), color);
-    } else {
-      DibujarIcono(dl, kIconos[i], centro, S(24), color);
+  Fuente(true, 16);
+  const float inicio = margen + S(155);
+  float texto = 0;
+  for (auto clave : kTitulos) texto += ImGui::CalcTextSize(T(clave)).x;
+  const float extra = (ancho - margen - inicio - texto) / float(kNumPaginas);
+  ImGui::SetCursorScreenPos({inicio, S(15)});
+  if (extra < S(8)) {
+    ImGui::SetNextItemWidth(std::max(S(100), ancho - inicio - margen));
+    if (ImGui::BeginCombo("##nav", T(kTitulos[pagina_]))) {
+      for (int i = 0; i < kNumPaginas; ++i)
+        if (ImGui::Selectable(T(kTitulos[i]), i == pagina_)) pagina_ = Pagina(i);
+      ImGui::EndCombo();
     }
-    Fuente(activa, 17);
-    dl->AddText(ImVec2(a.x + S(62), a.y + (S(50) - ImGui::GetFontSize()) * 0.5f), color, T(kTitulos[i]));
-    ImGui::PopFont();
-    y += S(54);
-  }
-  // The scrolling extent: down to the last item, plus a margin.
-  ImGui::SetCursorScreenPos(ImVec2(0, y));
-  ImGui::Dummy(ImVec2(0, S(12)));
-  ImGui::EndChild();
-}
-
-void Lanzador::DibujarPie(float ancho, float alto) {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const float lateral = AnchoLateral(ancho);
-  const float pie = S(84);
-  const float y0 = alto - pie;
-  dl->AddRectFilled(ImVec2(lateral + 1, y0), ImVec2(ancho, alto), kBarra);
-  dl->AddLine(ImVec2(lateral + 1, y0), ImVec2(ancho, y0), kBorde);
-
-  const Estado estado = EstadoJuego();
-  const bool puede = estado == Estado::kIsoNueva || estado == Estado::kIsoLista || estado == Estado::kCarpeta;
-  const bool reinicio = NecesitaReinicio();
-
-  const char* aviso = !puede ? T("aviso.sin_juego") : reinicio ? T("aviso.reinicio") : "";
-  if (*aviso) {
-    Fuente(false, 15);
-    dl->AddText(ImVec2(lateral + S(36), y0 + (pie - ImGui::GetFontSize()) * 0.5f), kAviso, aviso);
-    ImGui::PopFont();
-  }
-
-  const ImVec2 tam_jugar(S(230), S(52)), tam_salir(S(120), S(52));
-  const float yb = y0 + (pie - tam_jugar.y) * 0.5f;
-  ImGui::SetCursorScreenPos(ImVec2(ancho - S(36) - tam_jugar.x, yb));
-  Fuente(true, reinicio ? 16 : 21);
-  if (Boton(ConId(reinicio ? T("btn.reiniciar") : T("btn.jugar"), "jugar").c_str(), true, tam_jugar, puede) ||
-      (puede && ImGui::IsKeyPressed(ImGuiKey_Enter, false))) {
-    Jugar();
-  }
-  ImGui::PopFont();
-  ImGui::SetCursorScreenPos(ImVec2(ancho - S(36) - tam_jugar.x - S(12) - tam_salir.x, yb));
-  if (Boton(ConId(T("btn.salir"), "salir").c_str(), false, tam_salir)) callbacks_.salir();
-}
-
-const Lanzador::Arte* Lanzador::LeerArte(const std::string& nombre, bool repetida) {
-  auto [it, nuevo] = arte_.try_emplace(nombre);
-  if (nuevo) {
-    const ArteEmbebido* arte = nullptr;
-    for (const auto& a : kArteEmbebido)
-      if (nombre == a.nombre) arte = &a;
-    auto* inmediato = imgui_drawer() ? imgui_drawer()->immediate_drawer() : nullptr;
-    int w = 0, h = 0;
-    if (arte && inmediato) {
-      const auto rgba = rex::ui::DecodeImageRGBA(arte->datos, size_t(arte->tam), w, h);
-      if (!rgba.empty()) {
-        it->second.textura = inmediato->CreateTexture(uint32_t(w), uint32_t(h),
-                                                      rex::ui::ImmediateTextureFilter::kLinear, repetida, rgba.data());
-        it->second.ancho = w;
-        it->second.alto = h;
+  } else {
+    for (int i = 0; i < kNumPaginas; ++i) {
+      if (i) ImGui::SameLine(0, 0);
+      const char* titulo = T(kTitulos[i]);
+      ImGui::PushStyleColor(ImGuiCol_Text, i == pagina_ ? kResalte : kSuave);
+      ImGui::PushStyleColor(ImGuiCol_Button, kBarra);
+      if (ImGui::Button(titulo, {ImGui::CalcTextSize(titulo).x + extra, S(48)})) pagina_ = Pagina(i);
+      ImGui::PopStyleColor(2);
+      if (i == pagina_) {
+        auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        dl->AddLine({a.x + S(8), S(76)}, {b.x - S(8), S(76)}, kResalte, S(3));
       }
     }
   }
-  return it->second.textura ? &it->second : nullptr;
+  if (pagina_ != kControles) g_tecla_esperada = nullptr;
+  ImGui::PopFont();
+}
+
+void Lanzador::DibujarPie(float ancho, float alto) {
+  auto* dl = ImGui::GetWindowDrawList();
+  const float m = std::max(S(34), (ancho - S(1330)) / 2);
+  const float y = alto - S(78);
+  dl->AddRectFilled({0, y}, {ancho, alto}, kBarra);
+  dl->AddLine({0, y}, {ancho, y}, kBorde);
+  const auto ed = EdicionJuego();
+  std::error_code ec;
+  const bool puede = !ed.empty() && std::filesystem::is_regular_file(edicion::Modulo(edicion::Familia(ed)), ec);
+  const bool reinicio = NecesitaReinicio();
+  const float x = ancho - m - S(262);
+  ImGui::SetCursorScreenPos({m, y + S(15)});
+  if (Boton(T("btn.salir"), false, {S(106), S(48)})) callbacks_.salir();
+  Fuente(false, 15);
+  const char* aviso = !puede ? T("aviso.sin_juego") : reinicio ? T("aviso.reinicio") : T("inicio.atajos");
+  dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {m + S(130), y + S(27)}, puede ? kSuave : kAviso, aviso, nullptr,
+              x - m - S(145));
+  ImGui::PopFont();
+  ImGui::SetCursorScreenPos({x, y + S(15)});
+  Fuente(true, reinicio ? 15 : 20);
+  if (Boton(T(reinicio ? "btn.reiniciar" : "btn.jugar"), true, {S(262), S(48)}, puede) ||
+      (puede && pagina_ == kInicio && !ImGui::IsAnyItemActive() &&
+       !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && ImGui::IsKeyPressed(ImGuiKey_Enter, false)))
+    Jugar();
+  ImGui::PopFont();
 }
 
 namespace {
@@ -1121,8 +870,54 @@ void ImagenCubriendo(ImDrawList* dl, ImTextureID textura, int ancho_img, int alt
 
 }  // namespace
 
-// Cabecera del inicio: portada.png junto al ejecutable, si el jugador la pone (el decodificador solo lee PNG); sin
-// ella no se dibuja nada.
+// Ilustración vectorial en coordenadas de la cabecera. La portada local sigue siendo opcional.
+static void Atardecer(ImDrawList* dl, ImVec2 a, ImVec2 b) {
+  const float h = (b.y - a.y) / 240.f;
+  const float origen = b.x - (b.x - a.x) * .265f;
+  auto xy = [&](float x, float y) { return ImVec2(origen + x * h, a.y + y * h); };
+  dl->PushClipRect(a, b, true);
+  const auto cielo = IM_COL32(61, 58, 103, 255), sol = IM_COL32(255, 213, 144, 255);
+  dl->AddRectFilledMultiColor(a, b, cielo, cielo, IM_COL32(255, 137, 83, 255), IM_COL32(203, 96, 100, 255));
+  for (int i = 5; i > 0; --i) dl->AddCircleFilled(xy(38, 120), h * (94 + i * 16), IM_COL32(255, 142, 88, 16), 72);
+  dl->AddCircleFilled(xy(38, 120), 91 * h, sol, 96);
+  for (int i = 0; i < 7; ++i)
+    dl->AddRectFilled(xy(-54, 97 + i * 10), xy(130, 98 + i * 10 + i * .7f), IM_COL32(235, 132, 100, 255));
+  for (int layer = 0; layer < 2; ++layer) {
+    for (int i = 0; i < 54; ++i) {
+      float x = -590 + i * 21 + layer * 8;
+      float y = 155 + layer * 28 - ((i * 71 + i * i * 7 + layer * 19) % 72) * (std::abs(x - 38) < 75 ? .38f : 1.f);
+      auto col = layer ? IM_COL32(44, 42, 70, 255) : IM_COL32(113, 73, 102, 255);
+      dl->AddRectFilled(xy(x, y), xy(x + 22, 206), col);
+      if (i % 4 == 2) dl->AddLine(xy(x + 10, y - 19), xy(x + 10, y), col, h);
+      if (layer)
+        for (int j = 0; j < 5; ++j)
+          dl->AddRectFilled(xy(x + 4, y + 6 + j * 8), xy(x + 9, y + 8 + j * 8), IM_COL32(255, 190, 126, 126));
+    }
+  }
+  dl->AddRectFilled({a.x, xy(0, 193).y}, b, kBarra);
+  for (int i = 0; i < 10; ++i) dl->AddLine(xy(-600 + i * 99, 221), xy(-542 + i * 99, 221), kBordeCampo, h * 2);
+  // Silueta, cristales y reflejos.
+  auto poly = [&](std::initializer_list<ImVec2> pts, ImU32 color) {
+    dl->AddConvexPolyFilled(pts.begin(), int(pts.size()), color);
+  };
+  const auto noir = IM_COL32(10, 15, 27, 255);
+  dl->AddEllipseFilled(xy(0, 208), {202 * h, 9 * h}, noir);
+  poly({xy(-195, 162), xy(-125, 150), xy(-65, 121), xy(14, 120), xy(90, 148), xy(164, 159), xy(190, 174), xy(193, 196),
+        xy(173, 201), xy(-171, 201), xy(-198, 186)},
+       noir);
+  poly({xy(-104, 149), xy(-61, 126), xy(-35, 126), xy(-35, 148)}, cielo);
+  poly({xy(-27, 126), xy(14, 126), xy(76, 148), xy(-27, 148)}, IM_COL32(159, 101, 117, 255));
+  dl->AddLine(xy(-180, 163), xy(162, 159), IM_COL32(129, 89, 109, 255), h * 2);
+  dl->AddLine(xy(150, 166), xy(183, 173), sol, h * 4);
+  dl->AddLine(xy(-195, 169), xy(-164, 169), IM_COL32(255, 83, 56, 255), h * 5);
+  for (int x : {-123, 119}) {
+    dl->AddCircleFilled(xy(x, 191), 27 * h, noir);
+    dl->AddCircle(xy(x, 191), 19 * h, kBordeCampo, 36, 3 * h);
+    dl->AddCircleFilled(xy(x, 191), 7 * h, kBordeCampo);
+  }
+  dl->PopClipRect();
+}
+
 void Lanzador::DibujarPortada() {
   if (!portada_leida_) {
     portada_leida_ = true;
@@ -1133,125 +928,271 @@ void Lanzador::DibujarPortada() {
       int w = 0, h = 0;
       const auto rgba = rex::ui::DecodeImageRGBA(datos.data(), datos.size(), w, h);
       if (!rgba.empty()) {
-        portada_ = inmediato->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear,
-                                            false, rgba.data());
+        portada_ = inmediato->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false,
+                                            rgba.data());
         portada_ancho_ = w;
         portada_alto_ = h;
       }
     }
   }
-  if (!portada_) return;
-  // Todo el ancho de la pagina, recortada por arriba y por abajo para llenarlo sin deformarse.
-  const float ancho = ImGui::GetContentRegionAvail().x;
-  const float alto = std::min(ancho * 0.32f, S(300));
+  const float ancho = ImGui::GetContentRegionAvail().x, alto = S(240);
   const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + ancho, p.y + alto);
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  ImagenCubriendo(dl, reinterpret_cast<ImTextureID>(portada_.get()), portada_ancho_, portada_alto_, p, q, S(6));
-  ImGui::Dummy(ImVec2(ancho, alto + S(10)));
+  auto* dl = ImGui::GetWindowDrawList();
+  if (portada_)
+    ImagenCubriendo(dl, reinterpret_cast<ImTextureID>(portada_.get()), portada_ancho_, portada_alto_, p, q, 0);
+  else
+    Atardecer(dl, p, q);
+  dl->AddRectFilledMultiColor(p, {p.x + ancho * .76f, q.y}, kBarra, 0, 0, kBarra);
+  auto texto = [&](float y, float px, ImU32 color, const char* t) {
+    Fuente(true, px);
+    dl->AddText({p.x + S(32), p.y + S(y)}, color, t);
+    ImGui::PopFont();
+  };
+  texto(37, 17, kResalte, "N E E D   F O R   S P E E D");
+  texto(60, 59, kTexto, "Most Wanted");
+  texto(135, 23, kTexto, "ReLifted");
+  texto(187, 15, kSuave, "WINDOWS   /   VULKAN    +    OFFLINE");
+  ImGui::Dummy({ancho, alto});
 }
 
 void Lanzador::DibujarInicio() {
   DibujarPortada();
-  {
-    Tarjeta t(T("juego.titulo"));
-    const auto juego = JuegoGuardado(juego_por_defecto_);
-    const std::string ruta = juego.empty() ? T("juego.ninguno") : JuegoParaMostrar(juego_por_defecto_);
-
-    // La ruta en un campo, y los dos botones a su derecha.
-    const float botones = S(170) * 2 + S(10);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float campo = std::max(S(120), g_interior - botones - S(10));
-    const float alto = S(42);
-    dl->AddRectFilled(p, ImVec2(p.x + campo, p.y + alto), kCampo, S(4));
-    dl->AddRect(p, ImVec2(p.x + campo, p.y + alto), kBordeCampo, S(4));
-    dl->PushClipRect(p, ImVec2(p.x + campo - S(10), p.y + alto), true);
-    dl->AddText(ImVec2(p.x + S(12), p.y + (alto - ImGui::GetFontSize()) * 0.5f), juego.empty() ? kNota : kTexto,
-                ruta.c_str());
-    dl->PopClipRect();
-
-    const auto inicial = juego.empty() || juego.string().rfind("/proc/", 0) == 0
-                             ? rex::filesystem::GetExecutableFolder()
-                             : juego.parent_path();
-    ImGui::SetCursorScreenPos(ImVec2(p.x + campo + S(10), p.y));
-    if (Boton(ConId(T("btn.iso"), "iso").c_str(), false, ImVec2(S(170), alto))) {
-      const auto elegida = sistema::ElegirIso(inicial);
-      if (!elegida.empty()) PonerCv("nfsmw_juego", rex::path_to_utf8(elegida));
-    }
-    ImGui::SameLine(0, S(10));
-    if (Boton(ConId(T("btn.carpeta"), "carpeta").c_str(), false, ImVec2(S(170), alto))) {
-      const auto elegida = sistema::ElegirCarpeta(inicial);
-      if (!elegida.empty()) PonerCv("nfsmw_juego", rex::path_to_utf8(elegida));
-    }
-    Separador();
-    Nota(T(kIsoDirecta ? "juego.nota_directa" : "juego.nota"));
-#if defined(__ANDROID__)
-    // There is no other way to get the logs off a phone without a cable and a debugger.
-    Separador();
-    if (Boton(ConId(T("btn.exportar_log"), "exportar_log").c_str(), false, ImVec2(S(220), alto))) {
-      sistema::ExportarLog();
-    }
-#endif
+  const auto juego = JuegoGuardado(juego_por_defecto_);
+  const auto ed = EdicionJuego();
+  std::error_code ec;
+  const bool modulo = !ed.empty() && std::filesystem::is_regular_file(edicion::Modulo(edicion::Familia(ed)), ec);
+  const auto estado = EstadoJuego();
+  const char* mensaje = estado == Estado::kNinguno    ? "juego.ninguno"
+                        : estado == Estado::kFalta    ? "estado.falta"
+                        : estado == Estado::kInvalida ? "estado.invalida"
+                        : ed.empty()                  ? "ed.desconocida"
+                        : !modulo                     ? "ed.sin_modulo"
+                                                      : nullptr;
+  ImGui::Spacing();
+  if (ImGui::BeginTable("resumen", 3, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
+    auto dato = [](const char* titulo, const std::string& valor, ImU32 color) {
+      ImGui::TableNextColumn();
+      TextoColor(kNota, titulo);
+      Fuente(true, 19);
+      ImGui::TextColored(C(color), "%s", valor.c_str());
+      ImGui::PopFont();
+    };
+    dato(T("estado.edicion"), ed.empty() ? "—" : edicion::Nombre(ed), modulo ? kListo : kAviso);
+    auto res = Cv("nfsmw_resolucion_interna"), fps = Cv("nfsmw_limite_fps");
+    if (res == "automatico") res = EtiquetaResolucionAuto();
+    if (fps == "ilimitado") fps = T("graf.limite_ilimitado");
+    dato(T("estado.config"), res + "   /   " + fps + " FPS", kTexto);
+    const bool lista = !ed.empty() && HayBiblioteca(ed);
+    dato(T("estado.shaders"), lista ? T("shaders.listos") : "—", lista ? kListo : kSuave);
+    ImGui::EndTable();
   }
-  {
-    Tarjeta t(T("estado.titulo"));
-    const char* texto = "";
-    ImU32 color = kTexto;
-    switch (EstadoJuego()) {
-      case Estado::kNinguno: texto = T("juego.ninguno"), color = kAviso; break;
-      case Estado::kFalta: texto = T("estado.falta"), color = kAviso; break;
-      case Estado::kInvalida: texto = T("estado.invalida"), color = kAviso; break;
-      case Estado::kIsoNueva: texto = T("estado.iso_nueva"), color = kSuave; break;
-      case Estado::kIsoLista: texto = T(kIsoDirecta ? "estado.iso_directa" : "estado.iso_lista"); break;
-      case Estado::kCarpeta: texto = T("estado.carpeta"); break;
-    }
-    Fila(T("estado.juego"));
-    TextoColor(color, texto);
+  ImGui::Spacing();
+  ImGui::Separator();
+  if (mensaje) ImGui::TextWrapped("%s", T(mensaje));
+  if (!juego.empty()) {
+    TextoColor(kNota, T("juego.titulo"));
+    ImGui::TextWrapped("%s", rex::path_to_utf8(juego).c_str());
+  }
+  const auto inicial = juego.empty() ? rex::filesystem::GetExecutableFolder() : juego.parent_path();
+  const ImVec2 tam(S(186), S(40));
+  std::filesystem::path seleccion;
+  if (Boton(T("btn.iso"), false, tam)) seleccion = sistema::ElegirIso(inicial);
+  ImGui::SameLine();
+  if (Boton(T("btn.carpeta"), false, tam)) seleccion = sistema::ElegirCarpeta(inicial);
+  ImGui::SameLine();
+  if (Boton(T("diag"), false, tam)) pagina_ = kDiagnostico;
+  if (!seleccion.empty()) {
+    PonerCv("nfsmw_juego", rex::path_to_utf8(seleccion));
+    edicion_clave_.clear();
+    diagnostico_.clear();
+    std::lock_guard<std::mutex> l(mutex_);
+    error_.clear();
+  }
+  Nota(T("juego.nota_directa"));
+  if (!ed.empty() && !HayBiblioteca(ed)) Nota(T("shaders.faltan"));
+  std::lock_guard<std::mutex> l(mutex_);
+  if (!error_.empty()) ImGui::TextColored(C(kAviso), "%s", error_.c_str());
+}
 
-    // Edicion de la copia: la detecta el SHA-256 de su default.xex.
-    if (!CarpetaJuego().empty()) {
-      const std::string ed = EdicionJuego();
-      Fila(T("estado.edicion"));
-      if (ed.empty()) {
-        TextoColor(kAviso, T("ed.desconocida"));
-      } else {
-        std::error_code ec;
-        const auto mod = edicion::Modulo(edicion::Familia(ed));
-        if (!std::filesystem::is_regular_file(mod, ec)) {
-          TextoColor(kAviso, (std::string(edicion::Nombre(ed)) + "  ·  " + T("ed.sin_modulo")).c_str());
-        } else {
-          TextoColor(kTexto, edicion::Nombre(ed));
-        }
+static void Porcentaje(const char* etiqueta, const char* nombre, int min, int max) {
+  int valor = std::atoi(Cv(nombre).c_str());
+  ImGui::SetNextItemWidth(Fila(etiqueta));
+  ImGui::PushID(nombre);
+  if (ImGui::SliderInt("##valor", &valor, min, max, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+    PonerCv(nombre, std::to_string(valor));
+  ImGui::PopID();
+}
+
+static void Dispositivos(const char* etiqueta, const char* nombre, const std::vector<std::string>& lista, int primero,
+                         bool por_nombre = false) {
+  const auto valor = Cv(nombre);
+  auto codigo = [&](int i) { return por_nombre ? lista[i] : std::to_string(i + primero); };
+  std::string actual = T("graf.vsync_auto");
+  for (int i = 0; i < int(lista.size()); ++i)
+    if (valor == codigo(i)) actual = lista[i];
+  ImGui::SetNextItemWidth(Fila(etiqueta));
+  ImGui::PushID(nombre);
+  if (ImGui::BeginCombo("##hardware", actual.c_str())) {
+    if (ImGui::Selectable(T("graf.vsync_auto"))) PonerCv(nombre, por_nombre ? "" : std::to_string(primero - 1));
+    for (int i = 0; i < int(lista.size()); ++i) {
+      ImGui::PushID(i);
+      if (ImGui::Selectable(lista[i].c_str(), valor == codigo(i))) PonerCv(nombre, codigo(i));
+      ImGui::PopID();
+    }
+    ImGui::EndCombo();
+  }
+  ImGui::PopID();
+}
+
+static void ColorPersonalizado() {
+  for (auto campo : {"brillo", "contraste", "saturacion", "vibracion", "temperatura", "gamma", "vineta", "lineas"}) {
+    const auto nombre = std::string("nfsmw_posproceso_") + campo;
+    const auto* info = rex::cvar::GetFlagInfo(nombre);
+    if (!info || info->constraints.allowed_values.empty()) continue;
+    const auto& opciones = info->constraints.allowed_values;
+    const auto valor = Cv(nombre.c_str());
+    int indice = int(std::find(opciones.begin(), opciones.end(), valor) - opciones.begin());
+    ImGui::PushID(campo);
+    ImGui::SetNextItemWidth(Fila(T(campo)));
+    if (ImGui::SliderInt("##grado", &indice, 0, int(opciones.size()) - 1, valor.c_str(), ImGuiSliderFlags_NoInput))
+      PonerCv(nombre.c_str(), opciones[indice]);
+    ImGui::PopID();
+  }
+}
+
+static void ColorSettings() {
+  SegCvar(T("graf.filtro"), "nfsmw_tratamiento_visual",
+          {{"@val.original", "original"}, {"@val.suave", "suave"}, {"@val.apagado", "apagado"}});
+  SegCvar(T("cielo"), "nfsmw_resplandor_cielo",
+          {{"@val.original", "original"}, {"Natural", "natural"}, {"@val.suave", "suave"}});
+  ComboCvar(T("graf.posproceso"), "nfsmw_posproceso",
+            {{"@val.apagado", "apagado"},
+             {"@pp.cine", "cine"},
+             {"@pp.sepia", "sepia"},
+             {"@pp.noir", "noir"},
+             {"@pp.frio", "frio"},
+             {"@pp.calido", "calido"},
+             {"@pp.vivo", "vivo"},
+             {"@pp.matrix", "matrix"},
+             {"@pp.crt", "crt"},
+             {"@perfil.personalizado", "personalizado"}});
+  if (Cv("nfsmw_posproceso") == "personalizado") ColorPersonalizado();
+}
+
+void LiveSettings::OnDraw(ImGuiIO& io) {
+  g_escala = std::clamp(io.DisplaySize.y / 900.f, .75f, 1.6f);
+  ImGui::SetNextWindowPos({io.DisplaySize.x - S(18), S(18)}, ImGuiCond_Appearing, {1, 0});
+  const float alto = Cv("nfsmw_posproceso") == "personalizado" ? 760.f : 430.f;
+  ImGui::SetNextWindowSize({std::min(S(660), io.DisplaySize.x * .95f), std::min(S(alto), io.DisplaySize.y * .92f)});
+  ImGui::PushStyleColor(ImGuiCol_TitleBg, kCampo);
+  ImGui::PushStyleColor(ImGuiCol_TitleBgActive, kHover);
+  ImGui::PushStyleColor(ImGuiCol_Border, kBorde);
+  ImGui::PushStyleColor(ImGuiCol_Button, kCampo);
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kHover);
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, kHover);
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, kCampo);
+  ImGui::PushStyleColor(ImGuiCol_Header, kHover);
+  ImGui::PushStyleColor(ImGuiCol_HeaderHovered, kBordeCampo);
+  ImGui::PushStyleColor(ImGuiCol_PopupBg, kBarra);
+  ImGui::PushStyleColor(ImGuiCol_Separator, kBorde);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, kBarra);
+  ImGui::PushStyleColor(ImGuiCol_SliderGrab, kResalte);
+  if (ImGui::Begin("ReLifted    /    Live settings    [F4]", nullptr,
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize)) {
+    Fuente(false, 17);
+    g_interior = ImGui::GetContentRegionAvail().x;
+    BoolCvar(T("graf.completa"), "fullscreen");
+    SegCvar(T("aspecto"), "nfsmw_aspecto",
+            {{"@auto_corto", "auto"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"32:9", "32:9"}});
+    Porcentaje(T("fov"), "nfsmw_fov", 75, 135);
+    ImGui::Separator();
+    SegCvar(T("graf.aa"), "nfsmw_antialiasing", {{"@val.apagado", "apagado"}, {"FXAA", "fxaa"}});
+    SegCvar(T("graf.fsr"), "nfsmw_rcas",
+            {{"@val.apagado", "apagado"}, {"@val.baja", "bajo"}, {"@val.media", "medio"}, {"@val.alta", "alto"}});
+    ImGui::Separator();
+    ColorSettings();
+    ImGui::Separator();
+    if (Boton("Save settings", true, {S(180), S(38)})) rex::cvar::SaveConfig(config_);
+    ImGui::PopFont();
+  }
+  ImGui::End();
+  ImGui::PopStyleColor(13);
+}
+
+static std::string ComprobarCopia(const std::filesystem::path& ruta) {
+  if (ruta.empty()) return T("juego.ninguno");
+  const auto ed = edicion::Detectar(ruta);
+  if (ed.empty()) return T("ed.desconocida");
+  std::set<std::string> archivos, idiomas;
+  int videos = 0;
+  auto registrar = [&](std::string nombre) {
+    std::transform(nombre.begin(), nombre.end(), nombre.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    archivos.insert(nombre);
+    if (nombre.starts_with("movies/") && nombre.ends_with(".wmv")) {
+      ++videos;
+      for (auto idioma : {"english", "spanish", "french", "german", "italian", "polish", "russian", "japanese"})
+        if (nombre.find(idioma) != std::string::npos) idiomas.insert(idioma);
+    }
+  };
+  if (iso::EsImagen(ruta)) {
+    const auto bytes = iso::TamanoImagen(ruta);
+    auto disco = iso::AbrirImagen(ruta);
+    if (!disco || !*disco) return T("estado.invalida");
+    for (const auto& f : iso::Listar(ruta)) {
+      if (f.offset < 0 || uint64_t(f.offset) > bytes || f.tam > bytes - f.offset) return T("estado.invalida");
+      if (!f.tam) continue;
+      registrar(f.ruta);
+      if (f.ruta.ends_with(".BIN") || f.ruta.ends_with(".bin")) {
+        char buf[4096];
+        auto n = std::min<uint64_t>(f.tam, sizeof(buf));
+        if (!disco->seekg(f.offset).read(buf, n) || !disco->seekg(f.offset + f.tam - n).read(buf, n))
+          return T("estado.invalida");
       }
     }
-
-    Fila(T("estado.shaders"));
-    if (HayBiblioteca(EdicionJuego())) {
-      TextoColor(kTexto, T("shaders.listos"));
-    } else {
-      TextoColor(kSuave, T("shaders.faltan"));
+  } else {
+    for (auto dir : {"NFS", "Movies"}) {
+      std::error_code ec;
+      for (std::filesystem::directory_iterator it(ruta / dir, ec), fin; !ec && it != fin; it.increment(ec))
+        if (it->is_regular_file(ec) && it->file_size(ec) && !ec)
+          registrar(std::string(dir) + "/" + rex::path_to_utf8(it->path().filename()));
     }
+  }
+  std::string faltan;
+  for (int i = -1; i < 10; ++i) {
+    const std::string archivo = i < 0 ? "nfs/zdir.bin" : "nfs/zzdata" + std::to_string(i) + ".bin";
+    if (!archivos.count(archivo)) faltan += "  " + archivo;
+  }
+  if (!videos) faltan += "  Movies/*.wmv";
+  if (!faltan.empty()) return std::string(T("estado.invalida")) + faltan;
+  std::string resultado = "SHA-256  /  default.xex   OK     •     454107D9     •     " +
+                          std::string(edicion::Nombre(ed)) + "\nNFS   11/11     •     WMV   " + std::to_string(videos);
+  for (auto& idioma : idiomas) resultado += "  " + idioma;
+  return resultado + "\n" + T("textos") + "   " + (ed == "eu" || ed == "usa" ? "en" : ed);
+}
 
-    const int perfil = perfiles::Detectar();
-    const std::string config = Cv("nfsmw_resolucion_interna") + "  ·  " + Cv("nfsmw_limite_fps") +
-                               " fps  ·  " + T(perfiles::Clave(perfil));
-    Fila(T("estado.config"));
-    TextoColor(kTexto, config.c_str());
-    {
-      std::lock_guard<std::mutex> l(mutex_);
-      if (!error_.empty()) {
-        Fila(T("shaders.error"));
-        TextoColor(kAviso, error_.c_str());
-      }
-    }
-    Separador();
-    Nota(T("inicio.atajos"));
+void Lanzador::DibujarDiagnostico() {
+  const auto exe = rex::filesystem::GetExecutableFolder();
+  Seccion seccion(T("diag"));
+  for (auto& gpu : rex::ui::vulkan::VulkanProvider::DeviceLabels()) ImGui::TextWrapped("%s", gpu.c_str());
+  std::error_code ec;
+  const auto disco = std::filesystem::space(exe, ec);
+  if (!ec) ImGui::Text("%s   %.1f GiB", T("libre"), disco.available / 1073741824.);
+  if (Boton(T("verificar"), true, {S(265), S(42)})) {
+    edicion_clave_.clear();
+    diagnostico_ = ComprobarCopia(JuegoGuardado(juego_por_defecto_));
+  }
+  if (!diagnostico_.empty()) ImGui::TextWrapped("%s", diagnostico_.c_str());
+  if (!EdicionJuego().empty()) {
+    const auto modulo = edicion::Modulo(edicion::Familia(EdicionJuego()));
+    ImGui::TextWrapped("%s  /  %s", rex::path_to_utf8(modulo.filename()).c_str(),
+                       std::filesystem::is_regular_file(modulo, ec) ? "OK" : T("ed.sin_modulo"));
+    TextoColor(kSuave, T(HayBiblioteca(EdicionJuego()) ? "shaders.listos" : "shaders.faltan"));
   }
 }
 
 void Lanzador::DibujarGraficos() {
   {
-    Tarjeta t(T("perfil.titulo"));
+    Seccion t(T("perfil.titulo"));
     std::vector<const char*> nombres;
     for (int i = 0; i < perfiles::kNumPerfiles; ++i) nombres.push_back(T(perfiles::Clave(i)));
     int sel = perfiles::Detectar();
@@ -1259,53 +1200,101 @@ void Lanzador::DibujarGraficos() {
     if (Segmentado("perfil", nombres, &sel, ancho)) perfiles::Aplicar(sel);
     Nota(T("perfil.nota"));
     Separador();
-    if (Boton(ConId(T("btn.xbox360"), "xbox360").c_str(), false, ImVec2(S(300), S(42)))) perfiles::AplicarXbox360();
-    Nota(T("graf.xbox360_nota"));
+    if (Boton(ConId(T("btn.pc_defecto"), "pc_defecto").c_str(), false, ImVec2(S(260), S(42)))) {
+      perfiles::AplicarPredeterminadosPC();
+      ActualizarMonitorDetectado();
+    }
+    ImGui::SameLine(0, S(10));
+    if (Boton(ConId(T("btn.xbox360"), "xbox360").c_str(), false, ImVec2(S(280), S(42)))) perfiles::AplicarXbox360();
+    Nota(T("graf.pc_defecto_nota"));
   }
   {
-    Tarjeta t(T("graf.pantalla"));
-    Interruptor("pantalla_completa", T("graf.completa"), &pantalla_completa_);
+    Seccion t(T("graf.pantalla"));
+    // Unified 3-way display mode: Fullscreen | Borderless | Windowed
     {
-      // Desde 360p hasta la de la pantalla: por encima solo se gasta GPU en pixeles que luego se encogen.
-      static const sistema::Resolucion pantalla = sistema::ResolucionPantalla();
-      struct Res {
-        const char* etiqueta;
-        const char* valor;
-        int alto;
-      };
-      static constexpr Res kResoluciones[] = {
-          // Por debajo de 720p se dibuja de verdad a ese tamano (escena, HUD y bufer frontal) con el modo de video en
-          // 720p. Anchos multiplos de 32: por eso 832x468 en lugar de 854x480.
-          {"640 × 360 (360p)", "640x360", 360},          {"832 × 468 (≈480p)", "832x468", 468},
-          {"960 × 540 (540p)", "960x540", 540},          {"1024 × 576 (576p)", "1024x576", 576},
-          {"1280 × 720 (720p)", "1280x720", 720},        {"1600 × 900 (900p)", "1600x900", 900},
-          // Sin 4K: sus cuatro superficies de 32 MB no caben en los 512 MB de la consola y el juego se cierra al arrancar.
-          {"1920 × 1080 (1080p)", "1920x1080", 1080},    {"2560 × 1440 (1440p, supersampling)", "2560x1440", 1440}};
-      std::vector<Opcion> resoluciones;
-      for (const Res& r : kResoluciones) {
-        // 720p siempre (la de la Xbox 360), aunque la pantalla sea mas pequena.
-        // 1080p and 1440p always: above the screen they work as supersampling (drawn bigger and reduced, very smooth
-        // edges), and a 720p phone can afford 1080p.
-        if (r.alto <= 720 || r.alto <= pantalla.alto || r.alto == 1080 || r.alto == 1440) {
-          resoluciones.push_back({r.etiqueta, r.valor});
-        }
+      const bool es_completa = Cv("fullscreen") == "true";
+      const bool es_sin_bordes = !es_completa && Cv("window_borderless") == "true";
+      int modo = es_completa ? 0 : (es_sin_bordes ? 1 : 2);
+      const float ancho = Fila(T("modo_pantalla"));
+      std::vector<const char*> modos = {T("graf.completa"), T("modo.sinbordes"), T("modo.ventana")};
+      if (Segmentado("modo_pantalla", modos, &modo, ancho)) {
+        PonerCv("fullscreen", modo == 0 ? "true" : "false");
+        PonerCv("window_borderless", modo == 1 ? "true" : "false");
       }
-      ComboCvar(T("graf.resolucion"), "nfsmw_resolucion_interna", resoluciones);
-      if (pantalla.alto >= 1440) Nota(T("graf.resolucion_nota"));
     }
+    {
+      int cantidad = 0;
+      auto* pantallas = SDL_GetDisplays(&cantidad);
+      std::vector<std::string> nombres;
+      for (int i = 0; pantallas && i < cantidad; ++i) {
+        const auto* n = SDL_GetDisplayName(pantallas[i]);
+        std::string label = std::to_string(i + 1) + "  ·  " + (n ? n : "Display");
+        if (const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(pantallas[i]); m && m->w > 0 && m->h > 0) {
+          label += "  (" + std::to_string(m->w) + "×" + std::to_string(m->h);
+          if (m->refresh_rate >= 1.0f) label += " @ " + std::to_string(int(std::lround(m->refresh_rate))) + " Hz";
+          label += ")";
+        }
+        nombres.push_back(std::move(label));
+      }
+      SDL_free(pantallas);
+      const std::string mon_antes = Cv("monitor");
+      Dispositivos(T("monitor"), "monitor", nombres, 1);
+      if (Cv("monitor") != mon_antes) ActualizarMonitorDetectado();
+    }
+    if (Cv("fullscreen") != "true") {
+      const bool sin_bordes = Cv("window_borderless") == "true";
+      const char* etiqueta_auto = sin_bordes ? T("ventana_auto_nativa") : T("ventana_auto_720");
+      const auto actual = Cv("window_width") + "x" + Cv("window_height");
+      ImGui::SetNextItemWidth(Fila(T("ventana")));
+      if (ImGui::BeginCombo("##ventana", actual == "0x0" ? etiqueta_auto : actual.c_str())) {
+        for (std::string tam : {"0x0", "960x540", "1280x720", "1600x900", "1920x1080", "2560x1080", "2560x1440",
+                                "3440x1440", "3840x1080", "3840x2160", "5120x1440"}) {
+          if (ImGui::Selectable(tam == "0x0" ? etiqueta_auto : tam.c_str(), actual == tam)) {
+            PonerCv("window_width", tam.substr(0, tam.find('x')));
+            PonerCv("window_height", tam.substr(tam.find('x') + 1));
+          }
+        }
+        ImGui::EndCombo();
+      }
+    }
+    {
+      const std::string auto_label = EtiquetaResolucionAuto();
+      ComboCvar(T("graf.resolucion"), "nfsmw_resolucion_interna",
+                {{auto_label.c_str(), "automatico"},
+                 {"1280 × 720  (720p)", "1280x720"},
+                 {"1600 × 900  (900p)", "1600x900"},
+                 {"1920 × 1080  (1080p)", "1920x1080"},
+                 {"2560 × 1440  (1440p)", "2560x1440"},
+                 {"3840 × 2160  (Vulkan 4K, exp.)", "3840x2160"},
+                 {"1024 × 576", "1024x576"},
+                 {"960 × 540", "960x540"},
+                 {"832 × 468", "832x468"},
+                 {"640 × 360", "640x360"}});
+      Nota(T("graf.resolucion_nota"));
+    }
+    SegCvar(T("aspecto"), "nfsmw_aspecto",
+            {{"@auto_corto", "auto"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"32:9", "32:9"}});
+    Nota(T("graf.aspecto_nota"));
+    Porcentaje(T("fov"), "nfsmw_fov", 75, 135);
     SegCvar(T("graf.limite"), "nfsmw_limite_fps",
-            {{"@graf.limite_30", "30"}, {"@graf.limite_60", "60"}, {"@graf.limite_120", "120"},
+            {{"@graf.limite_30", "30"},
+             {"@graf.limite_60", "60"},
+             {"@graf.limite_120", "120"},
+             {"144 (exp.)", "144"},
              {"@graf.limite_ilimitado", "ilimitado"}});
     Nota(T("graf.limite_nota"));
     ComboCvar(T("graf.vsync"), "nfsmw_sincronizacion",
-              {{"@graf.vsync_auto", "automatico"}, {"@graf.vsync_on", "activada"}, {"@graf.vsync_triple", "triple"},
+              {{"@graf.vsync_auto_pc", "automatico"},
+               {"@graf.vsync_on", "activada"},
+               {"@graf.vsync_triple", "triple"},
                {"@graf.vsync_off", "apagada"}});
     Nota(T("graf.vsync_nota"));
+    Dispositivos(T("gpu"), "vulkan_device", rex::ui::vulkan::VulkanProvider::DeviceLabels(), 0);
     BoolCvar(T("graf.shaders_opt"), "nfsmw_spirv_optimizar");
     Nota(T("graf.shaders_opt_nota"));
   }
   {
-    Tarjeta t(T("graf.imagen"));
+    Seccion t(T("graf.imagen"));
     // Antialiasing: MSAA en la escena (como la Xbox 360, que usaba 4x; pide reiniciar) y FXAA en la imagen final;
     // se pueden combinar. Nitidez FSR1: el RCAS de AMD en la salida (no se usa con FXAA activo).
     SegCvar(T("graf.msaa"), "nfsmw_msaa", {{"@val.apagado", "apagado"}, {"2x", "2x"}, {"4x", "4x"}, {"8x", "8x"}});
@@ -1316,17 +1305,12 @@ void Lanzador::DibujarGraficos() {
   }
   {
     // Color: los dos se aplican en vivo (la pasada de salida y la composicion final del juego).
-    Tarjeta t(T("graf.color"));
-    SegCvar(T("graf.filtro"), "nfsmw_tratamiento_visual",
-            {{"@val.original", "original"}, {"@val.suave", "suave"}, {"@val.apagado", "apagado"}});
-    ComboCvar(T("graf.posproceso"), "nfsmw_posproceso",
-              {{"@val.apagado", "apagado"}, {"@pp.cine", "cine"}, {"@pp.sepia", "sepia"}, {"@pp.noir", "noir"},
-               {"@pp.frio", "frio"}, {"@pp.calido", "calido"}, {"@pp.vivo", "vivo"}, {"@pp.matrix", "matrix"},
-               {"@pp.crt", "crt"}});
+    Seccion t(T("graf.color"));
+    ColorSettings();
     Nota(T("graf.color_nota"));
   }
   {
-    Tarjeta t(T("graf.detalle"));
+    Seccion t(T("graf.detalle"));
     ComboCvar(T("graf.sombras_dist"), "nfsmw_sombras_corte",
               {{"@val.corta", "250"}, {"@val.media", "150"}, {"@val.normal", "100"}});
     SegCvar(T("graf.sombras_res"), "nfsmw_nativo_sombras_escala", {{"@val.media", "64"}, {"@val.alta", "100"}});
@@ -1396,38 +1380,67 @@ const char* NombreTecla(ImGuiKey k) {
     return kF[k - ImGuiKey_F1];
   }
   switch (k) {
-    case ImGuiKey_Space: return "Space";
-    case ImGuiKey_Enter: return "Return";
-    case ImGuiKey_KeypadEnter: return "NumpadEnter";
-    case ImGuiKey_Tab: return "Tab";
-    case ImGuiKey_Backspace: return "Backspace";
-    case ImGuiKey_Insert: return "Insert";
-    case ImGuiKey_Home: return "Home";
-    case ImGuiKey_End: return "End";
-    case ImGuiKey_PageUp: return "PageUp";
-    case ImGuiKey_PageDown: return "PageDown";
-    case ImGuiKey_LeftArrow: return "Left";
-    case ImGuiKey_RightArrow: return "Right";
-    case ImGuiKey_UpArrow: return "Up";
-    case ImGuiKey_DownArrow: return "Down";
+    case ImGuiKey_Space:
+      return "Space";
+    case ImGuiKey_Enter:
+      return "Return";
+    case ImGuiKey_KeypadEnter:
+      return "NumpadEnter";
+    case ImGuiKey_Tab:
+      return "Tab";
+    case ImGuiKey_Backspace:
+      return "Backspace";
+    case ImGuiKey_Insert:
+      return "Insert";
+    case ImGuiKey_Home:
+      return "Home";
+    case ImGuiKey_End:
+      return "End";
+    case ImGuiKey_PageUp:
+      return "PageUp";
+    case ImGuiKey_PageDown:
+      return "PageDown";
+    case ImGuiKey_LeftArrow:
+      return "Left";
+    case ImGuiKey_RightArrow:
+      return "Right";
+    case ImGuiKey_UpArrow:
+      return "Up";
+    case ImGuiKey_DownArrow:
+      return "Down";
     case ImGuiKey_LeftShift:
-    case ImGuiKey_RightShift: return "Shift";
+    case ImGuiKey_RightShift:
+      return "Shift";
     case ImGuiKey_LeftCtrl:
-    case ImGuiKey_RightCtrl: return "Control";
+    case ImGuiKey_RightCtrl:
+      return "Control";
     case ImGuiKey_LeftAlt:
-    case ImGuiKey_RightAlt: return "Alt";
-    case ImGuiKey_Apostrophe: return "Quote";
-    case ImGuiKey_Comma: return "Comma";
-    case ImGuiKey_Minus: return "Minus";
-    case ImGuiKey_Period: return "Period";
-    case ImGuiKey_Slash: return "Slash";
-    case ImGuiKey_Semicolon: return "Semicolon";
-    case ImGuiKey_Equal: return "Plus";
-    case ImGuiKey_LeftBracket: return "LBracket";
-    case ImGuiKey_Backslash: return "Backslash";
-    case ImGuiKey_RightBracket: return "RBracket";
-    case ImGuiKey_GraveAccent: return "Backtick";
-    default: return nullptr;
+    case ImGuiKey_RightAlt:
+      return "Alt";
+    case ImGuiKey_Apostrophe:
+      return "Quote";
+    case ImGuiKey_Comma:
+      return "Comma";
+    case ImGuiKey_Minus:
+      return "Minus";
+    case ImGuiKey_Period:
+      return "Period";
+    case ImGuiKey_Slash:
+      return "Slash";
+    case ImGuiKey_Semicolon:
+      return "Semicolon";
+    case ImGuiKey_Equal:
+      return "Plus";
+    case ImGuiKey_LeftBracket:
+      return "LBracket";
+    case ImGuiKey_Backslash:
+      return "Backslash";
+    case ImGuiKey_RightBracket:
+      return "RBracket";
+    case ImGuiKey_GraveAccent:
+      return "Backtick";
+    default:
+      return nullptr;
   }
 }
 
@@ -1440,14 +1453,22 @@ std::string Legible(const std::string& v) {
     const size_t coma = v.find(',', i);
     const std::string t = v.substr(i, coma == std::string::npos ? std::string::npos : coma - i);
     if (!r.empty()) r += "  /  ";
-    if (t == "Space") r += T("k.espacio");
-    else if (t == "Backspace") r += T("k.retroceso");
-    else if (t == "Semicolon") r += ";";
-    else if (t == "Quote") r += "'";
-    else if (t == "Return") r += "Enter";
-    else if (t == "Control") r += "Ctrl";
-    else if (t == "Escape") r += "Esc";
-    else r += t;
+    if (t == "Space")
+      r += T("k.espacio");
+    else if (t == "Backspace")
+      r += T("k.retroceso");
+    else if (t == "Semicolon")
+      r += ";";
+    else if (t == "Quote")
+      r += "'";
+    else if (t == "Return")
+      r += "Enter";
+    else if (t == "Control")
+      r += "Ctrl";
+    else if (t == "Escape")
+      r += "Esc";
+    else
+      r += t;
     if (coma == std::string::npos) break;
     i = coma + 1;
   }
@@ -1461,16 +1482,25 @@ bool FilaAsignable(const char* etiqueta, const std::string& valor, const char* i
   return Boton(ConId(texto.c_str(), id).c_str(), esperando, ImVec2(std::min(ancho, S(320)), S(34)));
 }
 
-const char* g_tecla_esperada = nullptr;  // cvar de la accion que espera una tecla
-
 void DibujarMapaTeclado() {
-  Tarjeta t(T("ctl.mapa"));
+  Seccion t(T("ctl.mapa"));
+  auto teclas = [](const char* nombre) {
+    const auto v = Cv(nombre);
+    const auto pos = v.find(',');
+    return std::array<std::string, 2>{v.substr(0, pos), pos == std::string::npos ? "" : v.substr(pos + 1)};
+  };
+  auto asignar = [&](std::string valor) {
+    auto par = teclas(g_tecla_esperada);
+    par[g_columna] = valor;
+    if (par[0] == par[1]) par[1].clear();
+    PonerCv(g_tecla_esperada, par[1].empty() ? par[0] : par[0].empty() ? par[1] : par[0] + "," + par[1]);
+  };
   if (g_tecla_esperada) {
     // Escape cancela; Supr deja la accion sin tecla.
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
       g_tecla_esperada = nullptr;
     } else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-      PonerCv(g_tecla_esperada, "");
+      asignar("");
       g_tecla_esperada = nullptr;
     } else {
       for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k) {
@@ -1479,15 +1509,27 @@ void DibujarMapaTeclado() {
         if (!nombre) continue;
         // Shift + tecla, como la cruceta de serie.
         const bool con_mayus = std::strcmp(nombre, "Shift") != 0 && ImGui::GetIO().KeyShift;
-        PonerCv(g_tecla_esperada, con_mayus ? std::string("Shift+") + nombre : std::string(nombre));
+        asignar(con_mayus ? std::string("Shift+") + nombre : std::string(nombre));
         g_tecla_esperada = nullptr;
         break;
       }
     }
   }
   for (const auto& a : kAccionesTeclado) {
-    if (FilaAsignable(Et(a.etiqueta), Legible(Cv(a.cvar)), a.cvar, g_tecla_esperada == a.cvar))
-      g_tecla_esperada = g_tecla_esperada == a.cvar ? nullptr : a.cvar;
+    auto par = teclas(a.cvar);
+    const float w = (Fila(Et(a.etiqueta)) - S(10)) / 2;
+    ImGui::PushID(a.cvar);
+    for (int i = 0; i < 2; ++i) {
+      if (i) ImGui::SameLine(0, S(10));
+      ImGui::PushID(i);
+      bool activo = g_tecla_esperada == a.cvar && i == g_columna;
+      if (Boton(activo ? T("ctl.pulsa") : Legible(par[i]).c_str(), activo, {w, S(34)})) {
+        g_tecla_esperada = activo ? nullptr : a.cvar;
+        g_columna = i;
+      }
+      ImGui::PopID();
+    }
+    ImGui::PopID();
   }
   Separador();
   if (Boton(ConId(T("btn.restaurar_teclas"), "rest_teclas").c_str(), false, ImVec2(S(260), S(40)))) {
@@ -1541,7 +1583,7 @@ std::string UnirPares(const Pares& pares) {
 }
 
 void DibujarMapaMando() {
-  Tarjeta t(T("ctl.mapa_mando"));
+  Seccion t(T("ctl.mapa_mando"));
   auto pares = LeerPares(Cv("mando_mapa"));
   for (const auto& b : kBotonesMando) {
     // Lo que hace ahora el boton fisico b: lo mismo si no esta en la lista.
@@ -1596,7 +1638,8 @@ void AbrirVolante() {
   for (int i = 0; ids && i < n; ++i) {
     if (SDL_IsGamepad(ids[i])) continue;  // los mandos van por el otro camino
     // Solo volantes, como el driver (volante_cualquier_joystick).
-    if (Cv("volante_cualquier_joystick") != "true" && SDL_GetJoystickTypeForID(ids[i]) != SDL_JOYSTICK_TYPE_WHEEL) continue;
+    if (Cv("volante_cualquier_joystick") != "true" && SDL_GetJoystickTypeForID(ids[i]) != SDL_JOYSTICK_TYPE_WHEEL)
+      continue;
     g_volante.joy = SDL_OpenJoystick(ids[i]);
     if (g_volante.joy) {
       const char* nombre = SDL_GetJoystickName(g_volante.joy);
@@ -1608,7 +1651,7 @@ void AbrirVolante() {
 }
 
 void DibujarVolante() {
-  Tarjeta t(T("ctl.volante"));
+  Seccion t(T("ctl.volante"));
   BoolCvar(T("ctl.volante_activo"), "volante_activo");
   AbrirVolante();
   SDL_Joystick* joy = g_volante.joy;
@@ -1658,7 +1701,8 @@ void DibujarVolante() {
   for (const auto& e : kEjes) {
     const int eje = std::atoi(Cv(e.cvar).c_str());
     const bool espera = g_volante.esperando == e.cvar;
-    const std::string valor = espera ? std::string(T("ctl.mueve")) : std::string(T("ctl.eje")) + " " + std::to_string(eje);
+    const std::string valor =
+        espera ? std::string(T("ctl.mueve")) : std::string(T("ctl.eje")) + " " + std::to_string(eje);
     const float x0 = ImGui::GetCursorPosX();
     if (FilaAsignable(T(e.etiqueta), valor, e.cvar, espera)) {
       g_volante.esperando = espera ? nullptr : e.cvar;
@@ -1718,7 +1762,7 @@ void DibujarVolante() {
 
 void Lanzador::DibujarControles() {
   {
-    Tarjeta t(T("ctl.teclado"));
+    Seccion t(T("ctl.teclado"));
     BoolCvar(T("ctl.jugar_teclado"), "mnk_mode");
     BoolCvar(T("ctl.raton"), "mnk_mouse");
     const float ancho = Fila(T("ctl.sensibilidad"));
@@ -1728,10 +1772,14 @@ void Lanzador::DibujarControles() {
     Nota(T("ctl.teclado_nota"));
   }
   {
-    Tarjeta t(T("ctl.mando"));
+    Seccion t(T("ctl.mando"));
     SegCvar(T("ctl.entrada"), "input_backend", {{"@ctl.sdl", "sdl"}, {"XInput", "xinput"}});
     BoolCvar(T("ctl.guia"), "guide_button");
     BoolCvar(T("ctl.vibracion"), "input_vibracion");
+    Porcentaje(T("stickdz"), "pad_stick_deadzone", 0, 50);
+    Porcentaje(T("stickgain"), "pad_stick_gain", 25, 200);
+    Porcentaje(T("triggerdz"), "pad_trigger_deadzone", 0, 50);
+    Porcentaje(T("triggergain"), "pad_trigger_gain", 25, 200);
     Nota(T("ctl.mando_nota"));
   }
   DibujarMapaTeclado();
@@ -1740,8 +1788,24 @@ void Lanzador::DibujarControles() {
 }
 
 void Lanzador::DibujarAudio() {
-  Tarjeta t(T("audio.titulo"));
+  Seccion t(T("audio.titulo"));
   BoolCvar(T("audio.silenciar"), "audio_mute");
+  Porcentaje(T("volumen"), "audio_volume", 0, 100);
+  static std::vector<std::string> salidas;
+  static double proxima = -1;
+  if (ImGui::GetTime() >= proxima) {
+    proxima = ImGui::GetTime() + 3;
+    salidas.clear();
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+      int n = 0;
+      auto* ids = SDL_GetAudioPlaybackDevices(&n);
+      for (int i = 0; ids && i < n; ++i)
+        if (const char* nombre = SDL_GetAudioDeviceName(ids[i])) salidas.emplace_back(nombre);
+      SDL_free(ids);
+      SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+  }
+  Dispositivos(T("salida"), "audio_output", salidas, 0, true);
   Nota(T("audio.nota"));
 }
 
@@ -1757,7 +1821,7 @@ void Lanzador::DibujarPartidas() {
     borrar_ = -1;
   };
   {
-    Tarjeta t(T("part.titulo"));
+    Seccion t(T("part.titulo"));
     if (partidas_.empty()) TextoColor(kNota, T("part.ninguna"));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 tam(S(150), S(36));
@@ -1773,12 +1837,12 @@ void Lanzador::DibujarPartidas() {
       const float alto = y + tam.y + S(12) - a.y;
       dl->AddRectFilled(a, ImVec2(a.x + g_interior, a.y + alto), kCampo, S(4));
       dl->AddRect(a, ImVec2(a.x + g_interior, a.y + alto), kBorde, S(4));
-      DibujarIcono(dl, Icono::kPartidas, ImVec2(a.x + S(30), a.y + S(30)), S(26), kTexto);
+      dl->AddCircleFilled({a.x + S(30), a.y + S(30)}, S(6), kListo);
       Fuente(true, 18);
       dl->AddText(ImVec2(a.x + S(58), y_nombre), kTexto, p.perfil.c_str());
       ImGui::PopFont();
-      const std::string datos = std::string(T("part.fecha")) + ": " + p.fecha + "   ·   " + T("part.tam") + ": " +
-                                Tamano(p.bytes);
+      const std::string datos =
+          std::string(T("part.fecha")) + ": " + p.fecha + "   ·   " + T("part.tam") + ": " + Tamano(p.bytes);
       Fuente(false, 14);
       if (borrar_ == int(i)) {
         dl->AddText(ImVec2(a.x + S(58), y_datos), kAviso, T("part.confirmar"));
@@ -1834,7 +1898,12 @@ void Lanzador::DibujarTrucos() {
     leidos = true;
   }
   errores = errores_leidos;
-  Tarjeta t(T("tr.titulo"));
+  Seccion t(T("tr.titulo"));
+  if (EdicionJuego() == "eu") {
+    ComboCvar("PAL Europe  /  AI driver", "nfsmw_eu_assist",
+              {{"@val.apagado", "off"}, {"AI for 10 seconds", "start"}, {"AI for the race", "race"}});
+    Nota("The AI takes control 12 seconds after entering a race. Start assist gives control back after 10 seconds.");
+  }
   if (lista.empty()) Nota(T("tr.ninguno"));
   for (const auto& truco : lista) {
     bool activo = trucos::Activo(truco.nombre);
@@ -1856,29 +1925,37 @@ void Lanzador::DibujarTrucos() {
 
 void Lanzador::DibujarConfig() {
   {
-    Tarjeta t(T("cfg.idioma"));
+    Seccion t(T("cfg.idioma"));
     const float ancho = Fila(T("cfg.idioma"));
-    const std::string actual = Cv("nfsmw_idioma");
+    std::string actual = Cv("nfsmw_idioma");
+    if (actual.empty()) actual = "en";
     static constexpr const char* kCodigos[idioma::kNumIdiomas] = {"es", "en", "pt", "de", "it", "fr"};
     const char* mostrado = T("cfg.idioma_auto");
     for (int i = 0; i < idioma::kNumIdiomas; ++i)
       if (actual == kCodigos[i]) mostrado = idioma::Nombre(i);
     ImGui::SetNextItemWidth(ancho);
     if (ImGui::BeginCombo("##idioma", mostrado)) {
-      if (ImGui::Selectable(T("cfg.idioma_auto"), actual.empty())) idioma::Elegir(-1);
+      if (ImGui::Selectable(T("cfg.idioma_auto"), actual == "system")) idioma::Elegir(-1);
       for (int i = 0; i < idioma::kNumIdiomas; ++i)
         if (ImGui::Selectable(idioma::Nombre(i), mostrado == idioma::Nombre(i))) idioma::Elegir(i);
       ImGui::EndCombo();
     }
   }
   {
-    Tarjeta t(T("cfg.inicio"));
+    Seccion t(T("cfg.inicio"));
+    BoolCvar(T("mods"), "nfsmw_mods");
+    if (Boton("Open mods folder", false, {S(225), S(38)})) {
+      const auto root = rex::filesystem::GetExecutableFolder() / "mods";
+      std::error_code ec;
+      std::filesystem::create_directories(root, ec);
+      if (!ec) sistema::Abrir(rex::path_to_utf8(root));
+    }
     BoolCvar(T("cfg.lanzador"), "nfsmw_lanzador");
     Nota(T("cfg.lanzador_nota"));
   }
   {
-    Tarjeta t(T("cfg.shaders"));
-    const bool puede = shaders::PuedeGenerar() && !CarpetaJuego().empty();
+    Seccion t(T("cfg.shaders"));
+    const bool puede = shaders::PuedeGenerar() && !EdicionJuego().empty();
     if (Boton(ConId(T("btn.regenerar"), "regenerar").c_str(), false, ImVec2(S(260), S(42)), puede)) {
       jugar_al_terminar_ = false;
       ArrancarTarea(Tarea::kShaders);
@@ -1886,21 +1963,21 @@ void Lanzador::DibujarConfig() {
     Nota(T("cfg.shaders_nota"));
   }
   {
-    Tarjeta t(T("cfg.recuperacion"));
+    Seccion t(T("cfg.recuperacion"));
     if (Boton(ConId(T("btn.modo_seguro"), "modo_seguro").c_str(), false, ImVec2(S(280), S(42)))) {
       perfiles::AplicarModoSeguro();
-      pantalla_completa_ = false;
       if (callbacks_.guardar) callbacks_.guardar();
     }
     ImGui::SameLine(0, S(10));
     if (Boton(ConId(T("btn.restaurar_ajustes"), "restaurar_ajustes").c_str(), false, ImVec2(S(220), S(42)))) {
-      perfiles::AplicarXbox360();
+      perfiles::AplicarPredeterminadosPC();
+      ActualizarMonitorDetectado();
       if (callbacks_.guardar) callbacks_.guardar();
     }
     Nota(T("cfg.modo_seguro_nota"));
   }
   {
-    Tarjeta t(T("cfg.carpetas"));
+    Seccion t(T("cfg.carpetas"));
     const auto exe = rex::filesystem::GetExecutableFolder();
     if (Boton(ConId(T("btn.logs"), "logs").c_str(), false, ImVec2(S(230), S(42))))
       sistema::Abrir(rex::path_to_utf8(exe / "logs"));
@@ -1911,7 +1988,7 @@ void Lanzador::DibujarConfig() {
 }
 
 void Lanzador::DibujarAcerca() {
-  Tarjeta t("Most Wanted ReLifted");
+  Seccion t("Most Wanted ReLifted");
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + g_interior);
   ImGui::PushStyleColor(ImGuiCol_Text, C(kSuave));
   ImGui::TextWrapped("%s", T("acerca.texto"));
@@ -1926,9 +2003,8 @@ void Lanzador::DibujarAcerca() {
   Nota(T("acerca.legal"));
 }
 
-// Pantalla de progreso de la extraccion de la ISO o de la generacion de shaders.
+// Shader generation progress.
 void Lanzador::DibujarTarea() {
-  const bool shaders = tarea_ == Tarea::kShaders;
   const ImVec2 pantalla = ImGui::GetIO().DisplaySize;
   const float ancho = std::min(S(640), pantalla.x - S(40)), alto = S(260);
   const ImVec2 p((pantalla.x - ancho) * 0.5f, (pantalla.y - alto) * 0.5f);
@@ -1938,11 +2014,11 @@ void Lanzador::DibujarTarea() {
 
   const float x = p.x + S(28);
   Fuente(true, 24);
-  dl->AddText(ImVec2(x, p.y + S(26)), kTexto, shaders ? T("shaders.titulo") : T("extraer.titulo"));
+  dl->AddText(ImVec2(x, p.y + S(26)), kTexto, T("shaders.titulo"));
   ImGui::PopFont();
   Fuente(false, 15);
   dl->PushClipRect(ImVec2(x, p.y), ImVec2(p.x + ancho - S(28), p.y + alto), true);
-  dl->AddText(ImVec2(x, p.y + S(64)), kNota, shaders ? T("shaders.nota") : T("extraer.nota"));
+  dl->AddText(ImVec2(x, p.y + S(64)), kNota, T("shaders.nota"));
   dl->PopClipRect();
   ImGui::PopFont();
 
@@ -1953,14 +2029,11 @@ void Lanzador::DibujarTarea() {
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + std::max(S(8), barra_w * hechos / total), y + S(8)), kResalte, S(4));
 
   std::string detalle;
-  if (shaders) {
+  {
     static constexpr const char* kFases[] = {"fase.imagen", "fase.buscar", "fase.traducir", "fase.compilar",
                                              "fase.empaquetar"};
     detalle = T(kFases[std::clamp(fase_.load(), 0, 4)]);
     if (total > 1) detalle += "   " + std::to_string(hechos) + " / " + std::to_string(total);
-  } else {
-    std::lock_guard<std::mutex> l(mutex_);
-    detalle = total > 0 ? std::to_string(hechos) + " / " + std::to_string(total) + "   " + detalle_ : "…";
   }
   Fuente(false, 14);
   dl->PushClipRect(ImVec2(x, y), ImVec2(x + barra_w, y + S(60)), true);

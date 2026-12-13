@@ -15,9 +15,9 @@
 extern "C" __declspec(dllimport) unsigned short __stdcall GetUserDefaultUILanguage(void);
 #endif
 
-REXCVAR_DEFINE_STRING(nfsmw_idioma, "", "Interfaz",
-                      "Idioma del lanzador y de los menus: es, en, pt, de, it, fr (vacio = el del sistema)")
-    .allowed({"", "es", "en", "pt", "de", "it", "fr"});
+REXCVAR_DEFINE_STRING(nfsmw_idioma, "en", "Interfaz",
+                      "Launcher language (default English, system follows Windows)")
+    .allowed({"", "system", "es", "en", "pt", "de", "it", "fr"});
 
 namespace nfsmw::idioma {
 namespace {
@@ -32,6 +32,42 @@ constexpr Texto kTextos[] = {
   // ---- General ----------------------------------------------------------------
   {"app.subtitulo", {"Recompilación nativa para PC", "Native PC recompilation", "Recompilação nativa para PC", "Native Rekompilierung für PC", "Ricompilazione nativa per PC", "Recompilation native pour PC"}},
   {"app.subtitulo_android", {"Recompilación nativa para Android", "Native Android recompilation", "Recompilação nativa para Android", "Native Rekompilierung für Android", "Ricompilazione nativa per Android", "Recompilation native pour Android"}},
+  {"diag", {"Diagnóstico", "Diagnostics", "Diagnóstico", "Diagnose", "Diagnostica", "Diagnostic"}},
+  {"libre", {"Espacio libre", "Free space", "Espaço livre", "Freier Speicher", "Spazio libero", "Espace libre"}},
+  {"verificar", {"Verificar copia", "Verify copy", "Verificar cópia", "Kopie prüfen", "Verifica copia", "Vérifier la copie"}},
+  {"textos", {"Textos de la edición", "Edition text language", "Textos da edição", "Textsprache der Ausgabe", "Lingua dei testi", "Langue des textes"}},
+  {"sinborde", {"Ventana sin bordes", "Borderless window", "Janela sem bordas", "Randloses Fenster", "Finestra senza bordi", "Fenêtre sans bordure"}},
+  {"modo_pantalla", {"Modo de pantalla", "Display mode", "Modo de tela", "Anzeigemodus", "Modalità schermo", "Mode d'affichage"}},
+  {"modo.ventana", {"Ventana", "Windowed", "Janela", "Fenster", "Finestra", "Fenêtré"}},
+  {"modo.sinbordes", {"Sin bordes", "Borderless", "Sem bordas", "Randlos", "Senza bordi", "Sans bordure"}},
+  {"ventana", {"Tamaño de ventana", "Window size", "Tamanho da janela", "Fenstergröße", "Dimensioni finestra", "Taille de fenêtre"}},
+  {"ventana_auto_nativa", {"Automático (nativo del monitor)", "Auto (Monitor native)", "Automático (nativo do monitor)", "Automatisch (Monitor nativ)", "Automatico (nativo del monitor)", "Auto (natif du moniteur)"}},
+  {"ventana_auto_720", {"Automático (1280 × 720)", "Auto (1280 × 720)", "Automático (1280 × 720)", "Automatisch (1280 × 720)", "Automatico (1280 × 720)", "Auto (1280 × 720)"}},
+  {"monitor", {"Monitor", "Monitor", "Monitor", "Monitor", "Monitor", "Moniteur"}},
+  {"gpu", {"GPU Vulkan", "Vulkan GPU", "GPU Vulkan", "Vulkan-GPU", "GPU Vulkan", "GPU Vulkan"}},
+  {"aspecto", {"Formato de pantalla", "Aspect ratio", "Proporção", "Seitenverhältnis", "Formato", "Format"}},
+  {"auto_corto", {"Auto", "Auto", "Auto", "Auto", "Auto", "Auto"}},
+  {"fov", {"Campo de visión (FOV)", "Field of view (FOV)", "Campo de visão (FOV)", "Sichtfeld (FOV)", "Campo visivo (FOV)", "Champ de vision (FOV)"}},
+  {"graf.aspecto_nota", {"Auto se adapta a ventanas ultrapanorámicas al conducir y mantiene menús y pantallas 16:9 en 16:9. Se aplica en vivo.", "Auto adapts to ultrawide windows while driving and keeps menus and 16:9 displays at 16:9. Applies live.", "Auto adapta-se a janelas ultrawide ao dirigir e mantém menus e telas 16:9 em 16:9. Aplica ao vivo.", "Auto passt sich beim Fahren an Ultrawide-Fenster an und hält Menüs sowie 16:9-Bildschirme in 16:9. Gilt sofort.", "Auto si adatta alle finestre ultrawide durante la guida e mantiene menu e schermi 16:9 in 16:9. Si applica subito.", "Auto s'adapte aux fenêtres ultrawide en conduite et garde les menus et écrans 16:9 en 16:9. S'applique en direct."}},
+  {"graf.vsync_auto_pc", {"Automática (Triple búfer)", "Auto (Triple buffering)", "Automática (Buffer triplo)", "Automatisch (Dreifachpuffer)", "Automatica (Triplo buffer)", "Auto (Triple tampon)"}},
+  {"btn.pc_defecto", {"Restaurar valores de PC", "Restore PC defaults", "Restaurar padrões de PC", "PC-Standard wiederherstellen", "Ripristina valori PC", "Restaurer les valeurs PC"}},
+  {"graf.pc_defecto_nota", {"Restaura los ajustes recomendados para PC: resolución automática nativa, 60 FPS, pantalla completa, triple búfer y MSAA 2x.", "Resets to recommended PC defaults: native Auto resolution, 60 FPS, Fullscreen, triple buffering and 2x MSAA.", "Restaura os padrões recomendados de PC: resolução automática nativa, 60 FPS, tela cheia, buffer triplo e MSAA 2x.", "Setzt auf empfohlene PC-Standards zurück: native Auto-Auflösung, 60 FPS, Vollbild, Dreifachpuffer und 2x MSAA.", "Ripristina i valori consigliati per PC: risoluzione Auto nativa, 60 FPS, schermo intero, triplo buffer e MSAA 2x.", "Restaure les réglages PC recommandés : résolution Auto native, 60 FPS, plein écran, triple tampon et MSAA 2x."}},
+  {"cielo", {"Resplandor del cielo", "Sky glow", "Brilho do céu", "Himmelsleuchten", "Bagliore del cielo", "Lueur du ciel"}},
+  {"brillo", {"Brillo", "Brightness", "Brilho", "Helligkeit", "Luminosità", "Luminosité"}},
+  {"contraste", {"Contraste", "Contrast", "Contraste", "Kontrast", "Contrasto", "Contraste"}},
+  {"saturacion", {"Saturación", "Saturation", "Saturação", "Sättigung", "Saturazione", "Saturation"}},
+  {"vibracion", {"Intensidad del color", "Vibrance", "Vivacidade", "Farbdynamik", "Vividezza", "Vibrance"}},
+  {"temperatura", {"Temperatura", "Temperature", "Temperatura", "Temperatur", "Temperatura", "Température"}},
+  {"gamma", {"Gamma", "Gamma", "Gama", "Gamma", "Gamma", "Gamma"}},
+  {"vineta", {"Viñeta", "Vignette", "Vinheta", "Vignette", "Vignettatura", "Vignette"}},
+  {"lineas", {"Líneas CRT", "CRT scanlines", "Linhas CRT", "CRT-Zeilen", "Linee CRT", "Lignes CRT"}},
+  {"stickdz", {"Zona muerta de sticks", "Stick deadzone", "Zona morta dos sticks", "Stick-Totzone", "Zona morta levette", "Zone morte des sticks"}},
+  {"stickgain", {"Sensibilidad de sticks", "Stick sensitivity", "Sensibilidade dos sticks", "Stick-Empfindlichkeit", "Sensibilità levette", "Sensibilité des sticks"}},
+  {"triggerdz", {"Zona muerta de gatillos", "Trigger deadzone", "Zona morta dos gatilhos", "Trigger-Totzone", "Zona morta grilletti", "Zone morte des gâchettes"}},
+  {"triggergain", {"Sensibilidad de gatillos", "Trigger sensitivity", "Sensibilidade dos gatilhos", "Trigger-Empfindlichkeit", "Sensibilità grilletti", "Sensibilité des gâchettes"}},
+  {"volumen", {"Volumen maestro", "Master volume", "Volume geral", "Gesamtlautstärke", "Volume generale", "Volume principal"}},
+  {"salida", {"Salida de audio", "Audio output", "Saída de áudio", "Audioausgabe", "Uscita audio", "Sortie audio"}},
+  {"mods", {"Cargar archivos locales de mods/", "Load local files from mods/", "Carregar arquivos de mods/", "Lokale Dateien aus mods/ laden", "Carica file locali da mods/", "Charger les fichiers de mods/"}},
   {"nav.inicio", {"Inicio", "Home", "Início", "Start", "Home", "Accueil"}},
   {"nav.graficos", {"Gráficos", "Graphics", "Gráficos", "Grafik", "Grafica", "Graphismes"}},
   {"nav.controles", {"Controles", "Controls", "Controles", "Steuerung", "Controlli", "Commandes"}},
@@ -83,7 +119,7 @@ constexpr Texto kTextos[] = {
                        "Essa pasta não contém default.xex", "Dieser Ordner enthält keine default.xex", "Quella cartella non contiene default.xex", "Ce dossier ne contient pas default.xex"}},
   {"estado.falta", {"No se encuentra el archivo elegido", "The chosen file cannot be found",
                     "O arquivo escolhido não foi encontrado", "Die gewählte Datei wurde nicht gefunden", "Il file scelto non è stato trovato", "Le fichier choisi est introuvable"}},
-  {"inicio.atajos", {"Durante el juego: F3 muestra los FPS y F1 vuelve al lanzador.", "In game: F3 shows the FPS and F1 goes back to the launcher.", "No jogo: F3 mostra o FPS e F1 volta ao iniciador.", "Im Spiel: F3 zeigt die FPS, F1 kehrt zum Launcher zurück.", "In gioco: F3 mostra gli FPS, F1 torna al launcher.", "En jeu : F3 affiche les FPS, F1 revient au lanceur."}},
+  {"inicio.atajos", {"F1 Lanzador   ·   F3 Rendimiento   ·   F4 Ajustes en vivo   ·   Alt+Enter Pantalla completa", "F1 Launcher   ·   F3 Performance   ·   F4 Live settings   ·   Alt+Enter Fullscreen", "F1 Iniciador   ·   F3 Desempenho   ·   F4 Ajustes ao vivo   ·   Alt+Enter Tela cheia", "F1 Launcher   ·   F3 Leistung   ·   F4 Live-Einstellungen   ·   Alt+Enter Vollbild", "F1 Launcher   ·   F3 Prestazioni   ·   F4 Impostazioni live   ·   Alt+Invio Schermo intero", "F1 Lanceur   ·   F3 Performances   ·   F4 Réglages en direct   ·   Alt+Entrée Plein écran"}},
   {"extraer.titulo", {"Extrayendo la ISO…", "Extracting the ISO…", "Extraindo a ISO…", "ISO wird entpackt…", "Estrazione della ISO…", "Extraction de l'ISO…"}},
   {"extraer.nota", {"Solo hace falta la primera vez. Puede tardar varios minutos.",
                     "Only needed the first time. It may take several minutes.",
@@ -202,7 +238,7 @@ constexpr Texto kTextos[] = {
   {"graf.resolucion_nota", {"1440p y 4K son experimentales: piden mucha más GPU y pueden dar fallos gráficos.", "1440p and 4K are experimental: they need much more GPU power and may cause graphical glitches.", "1440p e 4K são experimentais: exigem muito mais GPU e podem causar falhas gráficas.", "1440p und 4K sind experimentell: Sie brauchen viel mehr GPU-Leistung und können Grafikfehler verursachen.", "1440p e 4K sono sperimentali: richiedono molta più GPU e possono causare difetti grafici.", "1440p et 4K sont expérimentaux : ils demandent beaucoup plus de GPU et peuvent provoquer des défauts graphiques."}},
   {"graf.limite_120", {"120 (exp.)", "120 (exp.)", "120 (exp.)", "120 (exp.)", "120 (sperim.)", "120 (exp.)"}},
   {"graf.limite_ilimitado", {"Ilimitado (exp.)", "Unlimited (exp.)", "Ilimitado (exp.)", "Unbegrenzt (exp.)", "Illimitato (sperim.)", "Illimité (exp.)"}},
-  {"graf.limite_nota", {"120 e Ilimitado son experimentales: el juego puede ir más rápido de lo normal o con tirones.", "120 and Unlimited are experimental: the game may run faster than normal or stutter.", "120 e Ilimitado são experimentais: o jogo pode rodar mais rápido que o normal ou travar.", "120 und Unbegrenzt sind experimentell: Das Spiel kann schneller als normal laufen oder ruckeln.", "120 e Illimitato sono sperimentali: il gioco può andare più veloce del normale o scattare.", "120 et Illimité sont expérimentaux : le jeu peut tourner plus vite que la normale ou saccader."}},
+  {"graf.limite_nota", {"120 e Ilimitado son experimentales: el juego puede ir más rápido de lo normal o con tirones.", "120 FPS, 144 FPS and Unlimited are experimental. Game speed and timing may vary.", "120 e Ilimitado são experimentais: o jogo pode rodar mais rápido que o normal ou travar.", "120 und Unbegrenzt sind experimentell: Das Spiel kann schneller als normal laufen oder ruckeln.", "120 e Illimitato sono sperimentali: il gioco può andare più veloce del normale o scattare.", "120 et Illimité sont expérimentaux : le jeu peut tourner plus vite que la normale ou saccader."}},
   {"nav.partidas", {"Partidas", "Save data", "Jogos salvos", "Spielstände", "Salvataggi", "Sauvegardes"}},
   {"nav.trucos", {"Trucos", "Cheats", "Trapaças", "Cheats", "Trucchi", "Astuces"}},
   {"part.titulo", {"Partidas guardadas", "Saved games", "Jogos salvos", "Gespeicherte Spiele", "Partite salvate", "Parties sauvegardées"}},
@@ -443,12 +479,13 @@ int Actual() {
   const std::string v = REXCVAR_GET(nfsmw_idioma);
   for (int i = 0; i < kNumIdiomas; ++i)
     if (v == kCodigos[i]) return i;
+  if (v != "system") return 1;
   static const int sistema = DelSistema();
   return sistema;
 }
 
 void Elegir(int idioma) {
-  rex::cvar::SetFlagByName("nfsmw_idioma", idioma >= 0 && idioma < kNumIdiomas ? kCodigos[idioma] : "");
+  rex::cvar::SetFlagByName("nfsmw_idioma", idioma >= 0 && idioma < kNumIdiomas ? kCodigos[idioma] : "system");
 }
 
 const char* T(const char* clave) {

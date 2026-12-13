@@ -377,10 +377,10 @@ std::string Generar(const fs::path& juego, const fs::path& salida, const Progres
   Bytes xex;
   if (iso::EsImagen(juego)) {
     xex = iso::LeerFichero(juego, "default.xex");
-    if (xex.empty()) return "No se encuentra default.xex en la imagen del juego.";
+    if (xex.empty()) return "default.xex was not found in the disc image.";
   } else {
     std::ifstream f(juego / "default.xex", std::ios::binary);
-    if (!f) return "No se encuentra default.xex en la carpeta del juego.";
+    if (!f) return "default.xex was not found in the game folder.";
     xex.assign(std::istreambuf_iterator<char>(f), {});
   }
   const Bytes imagen = ImagenXex(xex);
@@ -388,23 +388,23 @@ std::string Generar(const fs::path& juego, const fs::path& salida, const Progres
   // 2. Contenedores: primero el disco, en orden, y despues el ejecutable.
   std::vector<Contenedor> disco, ejecutable;
   const auto ficheros = FicherosConShaders(juego);
-  if (ficheros.empty()) return "No se encuentran los datos del juego (NFS/*.BIN).";
+  if (ficheros.empty()) return "Game data is missing (NFS/*.BIN).";
   Buscador buscador_disco("");
   std::vector<char> buf(64 << 20);
   for (size_t i = 0; i < ficheros.size(); ++i) {
     avisar(Fase::kBuscar, int(i), int(ficheros.size()));
     auto flujo = iso::AbrirImagen(ficheros[i].fichero);
-    if (!flujo) return "No se pudo leer " + ficheros[i].ruta;
+    if (!flujo) return "Could not read " + ficheros[i].ruta;
     std::istream& f = *flujo;
     f.seekg(ficheros[i].offset);
     const uint64_t tam = ficheros[i].tam;
     buscador_disco.EmpezarFichero(tam);
     uint64_t leido = 0;
     while (leido < tam) {
-      if (cancelar) return "Cancelado.";
+      if (cancelar) return "Cancelled.";
       f.read(buf.data(), std::streamsize(std::min<uint64_t>(buf.size(), tam - leido)));
       const auto n = size_t(f.gcount());
-      if (!n) return "No se pudo leer " + ficheros[i].ruta;
+      if (!n) return "Could not read " + ficheros[i].ruta;
       leido += n;
       buscador_disco.Anadir(reinterpret_cast<const uint8_t*>(buf.data()), n, leido >= tam, disco);
     }
@@ -420,7 +420,7 @@ std::string Generar(const fs::path& juego, const fs::path& salida, const Progres
   std::string composicion;
   for (const auto& c : contenedores)
     if (Sha256(c.datos.data(), c.datos.size()) == kComposicionSha256) composicion = c.nombre;
-  if (composicion.empty()) return "No se encuentra el shader de composicion: el juego no parece compatible.";
+  if (composicion.empty()) return "The composite shader is missing. Check the game edition.";
 
   // 3. Microcode -> SPIR-V, directly (spirv_recompiler.h): no HLSL and no DXC. The shadow map samples become
   // tfetch2DSombraMin and the composite gets its blur switch inside the translator.
@@ -461,11 +461,11 @@ std::string Generar(const fs::path& juego, const fs::path& salida, const Progres
   {
     std::ofstream f(temporal, std::ios::binary | std::ios::trunc);
     if (!f.write(reinterpret_cast<const char*>(biblioteca.data()), std::streamsize(biblioteca.size())) || !f.flush())
-      return "No se pudo escribir " + salida.string();
+      return "Could not write " + rex::path_to_utf8(salida);
   }
   std::error_code ec;
   fs::rename(temporal, salida, ec);
-  if (ec) return "No se pudo guardar " + salida.string() + ": " + ec.message();
+  if (ec) return "Could not save " + rex::path_to_utf8(salida) + ": " + ec.message();
   REXLOG_INFO("[shaders] biblioteca de {} bytes, SHA-256 {}", biblioteca.size(),
               Sha256(biblioteca.data(), biblioteca.size()));
   {

@@ -1,5 +1,6 @@
 // nfsmw - automated tests on the PC (see nfsmw_prueba_entrada.h).
 
+#include "edicion.h"
 #include "nfsmw_prueba_entrada.h"
 
 #include <rex/cvar.h>
@@ -40,6 +41,8 @@ REXCVAR_DEFINE_STRING(nfsmw_prueba_botones, "", "NFSMW",
 // list 0x82C74BA0 (sub_82366FB0), looks up its AI interface (sub_8231AF38) and, unless it is already active,
 // enables AI control (virtual function +16 with 1). It is what the game does when crossing the finish line:
 // the AI drives the player's car along the racing line.
+REXCVAR_DEFINE_STRING(nfsmw_eu_assist, "off", "Input", "PAL Europe AI driver preset")
+    .allowed({"off", "start", "race"});
 REXCVAR_DEFINE_BOOL(nfsmw_prueba_ia_conduce, false, "NFSMW",
                     "Pruebas: en cada carrera la IA del juego conduce el coche del jugador desde el principio "
                     "(comando ForceAIControl), para que avance siguiendo el circuito")
@@ -891,7 +894,7 @@ void ActualizarContextoEntrada(uint8_t* base) {
 
 // Once per race, nfsmw_prueba_ia_conduce_retraso_s after entering the race state (after the intro and the
 // countdown), the game's ForceAIControl command for player 1. It rearms when leaving the race.
-void IaConduce(PPCContext& ctx, uint8_t* base) {
+void IaConduce(PPCContext& ctx, uint8_t* base, bool start_assist) {
   if (Leer32(base, kEstadoJuego) != kEstadoCarrera) {
     g_en_carrera = false;
     g_ia_activada = false;
@@ -936,7 +939,7 @@ void IaConduce(PPCContext& ctx, uint8_t* base) {
   }
   if (g_ia_activada) {
     // Alley shortcut: after nfsmw_prueba_ia_suelta_s seconds of racing the car is taken from the AI.
-    const double suelta_s = REXCVAR_GET(nfsmw_prueba_ia_suelta_s);
+    const double suelta_s = start_assist ? REXCVAR_GET(nfsmw_prueba_ia_conduce_retraso_s) + 10.0 : REXCVAR_GET(nfsmw_prueba_ia_suelta_s);
     if (suelta_s > 0.0 && segundos >= suelta_s) {
       ComandoJugador1(ctx, base, __imp__sub_823671C0);
       g_ia_soltada = true;
@@ -988,8 +991,11 @@ void EnvolverEntrada(rex::RuntimeConfig& config) {
 // and drives automated AI test clock when enabled.
 REX_HOOK_RAW(sub_824411B8) {
   nfsmw::prueba::ActualizarContextoEntrada(base);
-  if (REXCVAR_GET(nfsmw_prueba_ia_conduce)) {
-    nfsmw::prueba::IaConduce(ctx, base);
+  static const bool eu = rex::cvar::GetFlagByName("nfsmw_edicion_copia") == "eu" &&
+                         std::string_view(nfsmw::edicion::Propia()) == "eu";
+  const auto& preset = REXCVAR_GET(nfsmw_eu_assist);
+  if (REXCVAR_GET(nfsmw_prueba_ia_conduce) || (eu && preset != "off")) {
+    nfsmw::prueba::IaConduce(ctx, base, eu && preset == "start");
   }
   __imp__sub_824411B8(ctx, base);
 }
