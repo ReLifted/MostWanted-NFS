@@ -39,7 +39,7 @@ jobs:
         run: |
           $exe = Join-Path $env:RUNNER_TEMP 'relifted-test-display.exe'
           if (Get-Command clang++ -ErrorAction SilentlyContinue) {
-            clang++ -std=c++20 tools/relifted/test_display.cpp -o $exe
+            clang++ -std=c++20 -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH tools/relifted/test_display.cpp -o $exe
           } elseif (Get-Command g++ -ErrorAction SilentlyContinue) {
             g++ -std=c++20 tools/relifted/test_display.cpp -o $exe
           } else {
@@ -107,6 +107,7 @@ jobs:
           $notes = $notes.Replace('__REL_TAG__', $env:REL_TAG).Replace('__REL_SHA_LINE__', $env:REL_SHA_LINE)
           $notes | Set-Content -LiteralPath $notesPath -Encoding utf8
 
+          $PSNativeCommandUseErrorActionPreference = $false
           gh release view "$env:REL_TAG" *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release edit "$env:REL_TAG" --title "Most Wanted ReLifted $env:REL_TAG" --notes-file "$notesPath"

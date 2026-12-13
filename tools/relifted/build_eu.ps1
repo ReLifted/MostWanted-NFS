@@ -73,7 +73,7 @@ set "TMP=$tmpDir"
 call "$vcvars" >nul
 if errorlevel 1 exit /b 10
 set "PATH=$llvmBin;$cmakeBin;$ninjaBin;%PATH%"
-cmake -S "$sdkMerged" -B "$rexBuild" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_FLAGS="-march=x86-64-v2" -DCMAKE_CXX_FLAGS="-march=x86-64-v2"
+cmake -S "$sdkMerged" -B "$rexBuild" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_FLAGS="-march=x86-64-v2" -DCMAKE_CXX_FLAGS="-march=x86-64-v2 -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
 if errorlevel 1 exit /b 11
 cmake --build "$rexBuild" --target rexglue
 if errorlevel 1 exit /b 12
@@ -129,7 +129,7 @@ if errorlevel 1 exit /b 20
 set "PATH=$llvmBin;$cmakeBin;$ninjaBin;%PATH%"
 cmake -S "$worktree\app" -B "$buildDir" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
-  -DCMAKE_C_FLAGS="-march=x86-64-v2" -DCMAKE_CXX_FLAGS="-march=x86-64-v2" ^
+  -DCMAKE_C_FLAGS="-march=x86-64-v2" -DCMAKE_CXX_FLAGS="-march=x86-64-v2 -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" ^
   -DREXSDK_DIR="$sdkMerged" ^
   -DREXGLUE_USE_VULKAN=ON ^
   -DREXGLUE_ENABLE_TRACY=OFF ^
