@@ -170,7 +170,12 @@ $portableStage = Join-Path $workDir 'portable\Most Wanted ReLifted'
 $portableData  = Join-Path $portableStage 'data'
 New-Item -ItemType Directory -Path $portableData -Force | Out-Null
 Copy-Item -LiteralPath $starterExe -Destination $portableStage -Force
-Copy-Item -LiteralPath (Join-Path $stageData '*') -Destination $portableData -Force
+foreach ($f in (Get-ChildItem -LiteralPath $stageData -File)) {
+    Copy-Item -LiteralPath $f.FullName -Destination $portableData -Force
+}
+if (-not (Test-Path -LiteralPath (Join-Path $portableData "nfsmw_${family}.dll"))) {
+    throw "Portable staging missing data\nfsmw_${family}.dll"
+}
 $portableZipName = "MostWanted-ReLifted-$Version-Windows-x64.zip"
 $portableZipPath = Join-Path $OutputDir $portableZipName
 if (Test-Path -LiteralPath $portableZipPath) { Remove-Item -LiteralPath $portableZipPath -Force }
@@ -178,6 +183,7 @@ Write-Host ">> Packaging portable archive ($portableZipName)..." -ForegroundColo
 Compress-Archive -Path $portableStage -DestinationPath $portableZipPath -CompressionLevel Optimal
 $pZipHash = (Get-FileHash -LiteralPath $portableZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $pZipSize = (Get-Item -LiteralPath $portableZipPath).Length
+if ($pZipSize -lt 10MB) { throw "Portable ZIP unexpectedly small ($pZipSize bytes)" }
 "$pZipHash  $portableZipName" | Set-Content -LiteralPath ($portableZipPath + '.sha256') -Encoding UTF8
 Write-Host ("   [OK] {0} ({1:N2} MB, SHA256={2})" -f $portableZipName, ($pZipSize / 1MB), $pZipHash) -ForegroundColor Green
 
