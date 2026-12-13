@@ -1,16 +1,14 @@
 <#
 .SYNOPSIS
-  End-to-end ReLifted Windows x64 (Vulkan) PAL Europa (eu) build script.
-.DESCRIPTION
-  Reads paths from a private config.local.json outside Git (or CLI parameters),
-  verifies the ISO read-only, prepares the merged SDK and EU codegen worktree
-  in private directories, compiles rexglue.exe (if needed), generates EU C++,
-  and builds nfsmw.exe (host), nfsmw_eu.dll (EU game module), and ReLifted starter.
+  Build a private Windows Vulkan host and edition module. Defaults to PAL Europe.
 #>
 param(
     [string]$ConfigPath = 'D:\ReLifted\MostWanted-local\config.local.json',
-    [string]$WorktreeName = 'worktree-eu',
-    [string]$BuildName = 'pc-eu',
+    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu',
+    [string]$Source,
+    [string]$AddressTable,
+    [string]$WorktreeName,
+    [string]$BuildName,
     [switch]$CleanWorktree,
     [switch]$CleanBuild,
     [switch]$SkipCodegen,
@@ -25,7 +23,17 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
 $cfg = Get-Content -LiteralPath $ConfigPath -Encoding UTF8 | ConvertFrom-Json
 $repo = $cfg.project_root
 $local = $cfg.local_root
-$iso = $cfg.iso_path
+$Edition = $Edition.ToLowerInvariant()
+$family = if ($Edition -in @('fr','de','it')) { 'es' } else { $Edition }
+$iso = if ($Source) { $Source } else { $cfg.iso_path }
+if (!$WorktreeName) { $WorktreeName = "worktree-$Edition" }
+if (!$BuildName) { $BuildName = "pc-$Edition" }
+foreach ($name in $WorktreeName,$BuildName) {
+    if ($name -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]*$') { throw "Invalid private directory name: $name" }
+}
+if ($WorktreeName -eq $BuildName -or $WorktreeName -eq "run-$BuildName") {
+    throw 'Use separate build, runtime and worktree directories.'
+}
 $llvmBin = Join-Path $cfg.tools.llvm_dir 'bin'
 $vsRoot = $cfg.tools.vs_buildtools
 $tpCache = $cfg.tools.thirdparty_cache
@@ -81,15 +89,30 @@ if (-not $SkipCodegen) {
         (Join-Path $repo 'tools\relifted\prepare_eu_tree.py'),
         '--repo', $repo,
         '--source', $iso,
+        '--edition', $Edition,
         '--rexglue', $rexglue,
         '--worktree', $worktree
     )
+    if ($AddressTable) { $prepArgs += @('--address-table', $AddressTable) }
     if ($CleanWorktree) { $prepArgs += '--clean' }
     & python @prepArgs
     if ($LASTEXITCODE -ne 0) { throw "prepare_eu_tree.py failed: $LASTEXITCODE" }
 }
 
-# 4. Configure and build Windows x64 Vulkan host + EU module
+# A pre-generated tree must correspond to this exact edition.
+$marker = Join-Path $worktree 'edition.txt'
+if ($SkipCodegen -and (Test-Path -LiteralPath $marker)) {
+    if ((Get-Content -LiteralPath $marker -Raw).Trim() -ne $Edition) { throw 'Wrong edition in the existing worktree.' }
+} elseif ($SkipCodegen) {
+    # Trees created before edition.txt can be identified by the executable hash.
+    $xex = Join-Path $worktree 'assets\game_root\default.xex'
+    $hash = (Get-FileHash -LiteralPath $xex -Algorithm SHA256).Hash.ToLowerInvariant()
+    $known = Join-Path $repo 'tools\relifted\verify_game_copy.py'
+    if (!(Select-String -LiteralPath $known -SimpleMatch ('"' + $hash + '": ("' + $Edition + '"'))) {
+        throw 'No matching codegen tree for this edition.'
+    }
+}
+# 4. Configure and build Windows x64 Vulkan host + module
 if ($CleanBuild -and (Test-Path -LiteralPath $buildDir)) {
     Remove-Item -LiteralPath $buildDir -Recurse -Force
 }
@@ -111,7 +134,7 @@ cmake -S "$worktree\app" -B "$buildDir" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
   -DREXGLUE_USE_VULKAN=ON ^
   -DREXGLUE_ENABLE_TRACY=OFF ^
   -DNFSMW_BUILD_LAUNCHER=OFF ^
-  -DNFSMW_EDICION=eu ^
+  -DNFSMW_EDICION=$family ^
   -DNFSMW_VERSION=0.1.0-relifted ^
   -DREXGLUE_RECOMP_DEBUG_INFO=none
 if errorlevel 1 exit /b 21
@@ -120,9 +143,20 @@ if errorlevel 1 exit /b 22
 "@ | Set-Content -LiteralPath $batApp -Encoding ASCII
 
 & cmd.exe /c $batApp
-if ($LASTEXITCODE -ne 0) { throw "EU app build failed: $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "$Edition app build failed: $LASTEXITCODE" }
 
-Write-Output "=== Built EU artifacts in $buildDir ==="
+# The starter loads data\nfsmw.exe. Keep user data outside the CMake tree
+# so a clean rebuild of this configuration preserves settings and profiles.
+$runtimeDir = Join-Path $local "build\run-$BuildName"
+$dataDir = Join-Path $runtimeDir 'data'
+New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+foreach ($file in 'nfsmw.exe',"nfsmw_${family}.dll",'rexgpu-xenos.dll','rexruntime.dll') {
+    Copy-Item -LiteralPath (Join-Path $buildDir $file) -Destination $dataDir -Force
+}
+$starter = 'Most Wanted ReLifted.exe'
+Copy-Item -LiteralPath (Join-Path $buildDir $starter) -Destination $runtimeDir -Force
+Write-Output "Start ReLifted with $(Join-Path $runtimeDir $starter)"
+Write-Output "=== Built $Edition artifacts in $buildDir ==="
 Get-ChildItem -LiteralPath $buildDir -File |
-    Where-Object { $_.Name -in @('nfsmw.exe','nfsmw_eu.dll','Most Wanted ReLifted.exe','rexgpu-xenos.dll','rexruntime.dll') } |
+    Where-Object { $_.Name -in @('nfsmw.exe',"nfsmw_${family}.dll",'Most Wanted ReLifted.exe','rexgpu-xenos.dll','rexruntime.dll') } |
     Select-Object FullName,Length | Format-Table -AutoSize

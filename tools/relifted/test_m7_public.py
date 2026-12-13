@@ -96,6 +96,41 @@ def test_eu_address_translation() -> None:
     assert mod.map_es_to_eu(0x82A2C5C4) == 0x82A2C5C4, ".data cFEng::mInstance shift must be +0x00"
 
 
+def test_edition_maps_and_launcher() -> None:
+    print("[ReLifted] Checking edition maps and launcher strings...")
+    spec = importlib.util.spec_from_file_location("edition_build", REPO_ROOT / "tools/relifted/prepare_eu_tree.py")
+    assert spec and spec.loader
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    source = "sub_82367128 sub_8244, 11B8"
+    for edition in ("es", "de", "fr", "it"):
+        assert build.translate_text(source, {}, build.edition_mapper(edition)) == source
+    assert build.translate_text(source, {}, build.edition_mapper("eu")) == "sub_82367138 sub_8244, 11E0"
+    with tempfile.TemporaryDirectory() as tmp:
+        table = pathlib.Path(tmp) / "table.tsv"
+        table.write_text("pal\tseccion\totra\testado\n"
+                         "0x82111110\t.text\t0x82111120\texacta\n"
+                         "0x82111130\t.text\t0x82111140\tdudosa\n", encoding="utf-8")
+        mapper = build.edition_mapper("usa", table)
+        assert mapper(0x82111110) == 0x82111120
+        for address in (0x82111130, 0x82111150):
+            try:
+                mapper(address)
+            except ValueError:
+                continue
+            raise AssertionError("USA map silently accepted an unverified address")
+
+    root = REPO_ROOT / "app/src/lanzador"
+    ui = (root / "lanzador.cpp").read_text(encoding="utf-8")
+    translations = (root / "idioma.cpp").read_text(encoding="utf-8")
+    assert 'REXCVAR_DEFINE_STRING(nfsmw_idioma, "en"' in translations
+    keys = set(re.findall(r'^\s*\{"([^"]+)",\s*\{', translations, re.M))
+    ui = re.sub(r"//[^\n]*", "", ui)
+    references = set(re.findall(r'(?:T\("|"@)([a-zA-Z0-9._]+)"', ui))
+    for key in references:
+        assert key in keys, f"Missing launcher string {key}"
+
+
 def fnv1a_64(data: bytes) -> int:
     h = 14695981039346656037
     for b in data:
@@ -180,6 +215,7 @@ def main() -> int:
         test_repo_hygiene,
         test_gitignore_policy,
         test_eu_address_translation,
+        test_edition_maps_and_launcher,
         test_synthetic_save_manifest_and_rollback,
         test_public_docs_cleanliness,
     ]

@@ -1,29 +1,15 @@
 #!/usr/bin/env python3
-"""ReLifted PAL Europa (eu) build-tree generator and codegen pipeline.
+"""Build an edition-specific source tree outside Git for the Windows Vulkan port.
 
-Runs completely inside a private workspace outside Git, reading the user's
-original Xbox 360 PAL Europa ISO in read-only mode.
-
-Pipeline:
-  1. Verifies the ISO/folder read-only (edition == 'eu', Title ID 454107D9).
-  2. Extracts default.xex into <worktree>/assets/game_root/default.xex.
-  3. Copies app/ and shaders/ from the repo into <worktree>/.
-  4. Generates <worktree>/app/generated/rexglue.cmake using rexglue init.
-  5. Translates ES guest addresses in app/src, overrides.toml, orden_funciones.ld
-     using the verified piecewise ES->EU shift map and validates all hooks
-     against the decrypted EU PE image (.pdata / instruction boundaries).
-  6. Runs Pass 1 rexglue codegen (overrides only) -> computes EU's own native
-     huecos.toml (gaps >= 8 bytes + proven multi-thunk splits, excluding data
-     blocks and import thunks).
-  7. Runs Pass 2 rexglue codegen (overrides + huecos) -> runs lee_antes.py to
-     mark all EU fragments needing share_registers = true -> Pass 3 codegen.
-  8. Runs llamadas_directas.py and copia_literal.py (which self-verifies all 5
-     native-guard functions and their 14 callees in EU generated code).
+EU uses the verified piecewise shifts below. ES, FR, DE and IT share the ES
+address layout. USA requires the matching private address table, including
+the verified data references for the supplied copy.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -133,11 +119,40 @@ def extract_xex_from_source(source: pathlib.Path, dst_xex: pathlib.Path) -> None
     raise RuntimeError("default.xex not found in ISO.")
 
 
-def translate_text(text: str, recorded: dict[int, int]) -> str:
+def edition_mapper(edition: str, table: pathlib.Path | None = None):
+    if edition == "eu":
+        return map_es_to_eu
+    if edition in {"es", "de", "fr", "it"}:
+        return lambda address: address
+    if edition != "usa" or not table:
+        raise ValueError("USA requires --address-table from tools/editions/emparejar.py")
+    verified = {}
+    for line in table.read_text(encoding="utf-8-sig").splitlines()[1:]:
+        if not line.strip():
+            continue
+        old, _, new, status = line.split("\t")
+        if new != "-" and status.startswith(("exacta", "misma direccion", "constante", "referencias")):
+            verified[int(old, 16)] = int(new, 16)
+    fixes = pathlib.Path(__file__).parents[1] / "editions" / "usa" / "parejas_corregidas.json"
+    corrections = json.loads(fixes.read_text(encoding="utf-8"))
+    for group in ("parejas", "huecos"):
+        verified.update({int(k, 16): int(v, 16) for k, v in corrections.get(group, {}).items()})
+
+    def lookup(address: int) -> int:
+        if address in NON_ADDRESS_SENTINELS:
+            return address
+        if address not in verified:
+            raise ValueError(f"No verified ES -> USA translation for 0x{address:08X}")
+        return verified[address]
+
+    return lookup
+
+
+def translate_text(text: str, recorded: dict[int, int], mapper=map_es_to_eu) -> str:
     def repl_split(m: re.Match) -> str:
         full_hex = m.group(2) + m.group(4)
         es_va = int(full_hex, 16)
-        eu_va = map_es_to_eu(es_va)
+        eu_va = mapper(es_va)
         recorded[es_va] = eu_va
         h = f"{eu_va:08x}" if full_hex.islower() else f"{eu_va:08X}"
         return f"{m.group(1)}{h[:4]}{m.group(3)}{h[4:]}"
@@ -147,7 +162,7 @@ def translate_text(text: str, recorded: dict[int, int]) -> str:
     def repl_addr(m: re.Match) -> str:
         raw = m.group(1)
         es_va = int(raw, 16)
-        eu_va = map_es_to_eu(es_va)
+        eu_va = mapper(es_va)
         recorded[es_va] = eu_va
         if raw.islower():
             return f"{eu_va:08x}"
@@ -305,12 +320,14 @@ def apply_share_registers(app_dir: pathlib.Path, share_addrs: set[int]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prepare private PAL Europa (eu) tree and run ReXGlue codegen.")
+    parser = argparse.ArgumentParser(description="Prepare a private edition tree and run ReXGlue codegen.")
     parser.add_argument("--repo", required=True, help="Path to MostWanted-recomp repository")
-    parser.add_argument("--source", required=True, help="Path to EU .iso or extracted folder (read-only)")
+    parser.add_argument("--source", required=True, help="Path to Xbox 360 .iso or extracted folder (read-only)")
     parser.add_argument("--rexglue", required=True, help="Path to compiled rexglue.exe")
     parser.add_argument("--worktree", required=True, help="Private worktree output directory (outside Git)")
     parser.add_argument("--clean", action="store_true", help="Remove existing worktree first")
+    parser.add_argument("--edition", choices=("eu","es","fr","de","it","usa"), default="eu")
+    parser.add_argument("--address-table", type=pathlib.Path)
     args = parser.parse_args()
 
     repo = pathlib.Path(args.repo).resolve()
@@ -318,6 +335,9 @@ def main() -> int:
     rexglue = pathlib.Path(args.rexglue).resolve()
     worktree = pathlib.Path(args.worktree).resolve()
 
+    if worktree == repo or worktree in repo.parents or repo in worktree.parents or worktree == source or worktree in source.parents or source in worktree.parents:
+        raise SystemExit("Use a private build directory separate from the repository and game source.")
+    mapper = edition_mapper(args.edition, args.address_table)
     # 1. Verify copy read-only
     ver_out = run_cmd([
         sys.executable, "-B", "-X", "utf8",
@@ -325,19 +345,21 @@ def main() -> int:
         str(source), "--workspace", str(worktree.parent), "--json",
     ], cwd=repo)
     ver = json.loads(ver_out)
-    if ver["xex"]["edition"] != "eu":
-        raise SystemExit(f"Expected PAL Europa ('eu') copy, got '{ver['xex']['edition']}'")
+    if ver["xex"]["edition"] != args.edition:
+        raise SystemExit(f"Expected {args.edition} copy, got '{ver['xex']['edition']}'")
     print(f"[prepare_eu] Verified ISO read-only: edition={ver['xex']['edition']} entry={ver['xex']['entry_point']}")
 
+    (worktree / "edition.txt").unlink(missing_ok=True)
     if args.clean and worktree.exists():
         shutil.rmtree(worktree, onerror=_rm_readonly)
     worktree.mkdir(parents=True, exist_ok=True)
 
     # 2. Extract default.xex into private worktree
     xex_dst = worktree / "assets" / "game_root" / "default.xex"
-    if not xex_dst.is_file():
-        extract_xex_from_source(source, xex_dst)
-        print(f"[prepare_eu] Extracted default.xex ({xex_dst.stat().st_size} bytes)")
+    # Refresh the executable even when reusing an existing worktree.
+    extract_xex_from_source(source, xex_dst)
+    if hashlib.sha256(xex_dst.read_bytes()).hexdigest() != ver["xex"]["sha256"]:
+        raise RuntimeError("The extracted executable does not match the verified copy.")
 
     # 3. Copy app/ and shaders/ into private worktree
     for sub in ("app", "shaders"):
@@ -359,14 +381,14 @@ def main() -> int:
         if p.name.endswith(BINARY_HEADERS):
             continue
         orig = p.read_text(encoding="utf-8", errors="replace")
-        new = translate_text(orig, recorded)
+        new = translate_text(orig, recorded, mapper)
         if new != orig:
             p.write_text(new, encoding="utf-8", newline="\n")
 
     for fname in ("overrides.toml", "huecos.toml", "orden_funciones.ld"):
         fp = app_dir / fname
         orig = fp.read_text(encoding="utf-8")
-        fp.write_text(translate_text(orig, recorded), encoding="utf-8", newline="\n")
+        fp.write_text(translate_text(orig, recorded, mapper), encoding="utf-8", newline="\n")
 
     # Ensure copia_literal.py target addresses are also in tabla.tsv
     for es_va in (
@@ -376,13 +398,13 @@ def main() -> int:
         0x82452730, 0x8244EA48, 0x82453E20, 0x82453D60,
         0x82454B50,
     ):
-        recorded[es_va] = map_es_to_eu(es_va)
+        recorded[es_va] = mapper(es_va)
 
     tabla_lines = ["pal\tseccion\totra\testado"]
     for es_va in sorted(recorded):
         tabla_lines.append(f"0x{es_va:08X}\t{section_name(es_va)}\t0x{recorded[es_va]:08X}\texacta")
     (app_dir / "tabla.tsv").write_text("\n".join(tabla_lines) + "\n", encoding="utf-8")
-    print(f"[prepare_eu] Translated {len(recorded)} unique ES->EU addresses and wrote tabla.tsv.")
+    print(f"[prepare_eu] Translated {len(recorded)} unique ES->{args.edition} addresses and wrote tabla.tsv.")
 
     # 6. Run rexglue codegen with curated translated overrides.toml + huecos.toml;
     #    prune any padding/data/import entry flagged by rexglue and converge.
@@ -444,7 +466,8 @@ def main() -> int:
     ], cwd=worktree)
     print(" ", out_cl.strip())
 
-    print("[prepare_eu] SUCCESS! EU generated C++ tree is ready for compilation.")
+    (worktree / "edition.txt").write_text(args.edition, encoding="ascii")
+    print(f"[prepare_eu] {args.edition} generated C++ tree is ready for compilation.")
     return 0
 
 
