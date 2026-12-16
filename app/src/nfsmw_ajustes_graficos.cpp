@@ -105,7 +105,7 @@ REXCVAR_DEFINE_STRING(nfsmw_aspecto, "auto", "Graficos",
     .allowed({"auto", "16:9", "21:9", "32:9"});
 REXCVAR_DEFINE_INT32(nfsmw_fov, 100, "Graficos", "Perspective field of view scale (%)").range(75, 135);
 
-REXCVAR_DEFINE_STRING(nfsmw_limite_fps, "60", "Graficos",
+REXCVAR_DEFINE_STRING(nfsmw_limite_fps, "ilimitado", "Graficos",
                       "FPS maximos del juego. 120 e ilimitado son experimentales: el vblank del juego se dispara a 120 Hz o sin tope (1000 Hz). 60: sin limite propio (el juego va al ritmo de un vblank de 60 Hz). 30: "
                       "ritmo fijo de 30 FPS, sin altibajos, con el juego a su velocidad. Se aplica al reiniciar")
     .allowed({"30", "60", "120", "144", "ilimitado"})

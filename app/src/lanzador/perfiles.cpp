@@ -68,7 +68,7 @@ void AplicarPredeterminadosPC() {
       {"nfsmw_resolucion_interna", "automatico"},
       {"nfsmw_aspecto", "auto"},
       {"nfsmw_fov", "100"},
-      {"nfsmw_limite_fps", "60"},
+      {"nfsmw_limite_fps", "ilimitado"},
       {"nfsmw_sincronizacion", "automatico"},
       {"nfsmw_msaa", "2x"},
       {"nfsmw_antialiasing", "apagado"},
