@@ -40,6 +40,10 @@ class XmaDecoder;
 using GanchoAntesDeTrama = void (*)(size_t client_index);
 void SetGanchoAntesDeTrama(GanchoAntesDeTrama gancho);
 
+// Temporary mute while the window does not have focus (does not modify audio_mute cvar).
+void SetFocusMuted(bool muted);
+bool IsFocusMuted();
+
 class AudioSystem : public system::IAudioSystem {
  public:
   virtual ~AudioSystem();

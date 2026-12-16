@@ -58,10 +58,19 @@ namespace rex::audio {
 namespace {
 constexpr std::chrono::milliseconds kWorkerShutdownTimeout{500};
 std::atomic<GanchoAntesDeTrama> g_gancho_antes_de_trama{nullptr};
+std::atomic<bool> g_focus_muted{false};
 }  // namespace
 
 void SetGanchoAntesDeTrama(GanchoAntesDeTrama gancho) {
   g_gancho_antes_de_trama.store(gancho, std::memory_order_release);
+}
+
+void SetFocusMuted(bool muted) {
+  g_focus_muted.store(muted, std::memory_order_release);
+}
+
+bool IsFocusMuted() {
+  return g_focus_muted.load(std::memory_order_acquire);
 }
 
 AudioSystem::AudioSystem(runtime::FunctionDispatcher* function_dispatcher)

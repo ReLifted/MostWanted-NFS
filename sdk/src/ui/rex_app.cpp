@@ -449,16 +449,8 @@ void ReXApp::SetupOverlays(rex::ui::Presenter* presenter, rex::ui::ImmediateDraw
   // lazily on the first Draw instead).
   imgui_drawer_->SetPresenterAndImmediateDrawer(presenter, drawer);
   rex::ui::RegisterBind("bind_debug_overlay", "F3", "Toggle debug overlay", [this] {
-    if (debug_overlay_) {
-      debug_overlay_.reset();
-    } else {
-      debug_overlay_ =
-          std::make_unique<ui::DebugOverlayDialog>(imgui_drawer_.get(), frame_stats_provider_);
-#if REX_PLATFORM_SWITCH
-      // The position set with L+R and the right stick, stored next to the configuration file.
-      debug_overlay_->SetPositionFile(config_path_.parent_path() / "overlay_depuracion.txt");
-#endif
-    }
+    SetDebugOverlayVisible(!debug_overlay_);
+    OnDebugOverlayToggled(IsDebugOverlayVisible());
   });
   rex::ui::RegisterBind("bind_console", "Backtick", "Toggle console overlay", [this] {
     if (console_overlay_) {
@@ -697,6 +689,21 @@ void ReXApp::SetGuestFrameStats(ui::DebugOverlayDialog::FrameStatsProvider provi
   frame_stats_provider_ = provider;
   if (debug_overlay_) {
     debug_overlay_->SetStatsProvider(provider);
+  }
+}
+
+void ReXApp::SetDebugOverlayVisible(bool visible) {
+  if (!visible) {
+    debug_overlay_.reset();
+    return;
+  }
+  if (!debug_overlay_ && imgui_drawer_) {
+    debug_overlay_ =
+        std::make_unique<ui::DebugOverlayDialog>(imgui_drawer_.get(), frame_stats_provider_);
+#if REX_PLATFORM_SWITCH
+    // The position set with L+R and the right stick, stored next to the configuration file.
+    debug_overlay_->SetPositionFile(config_path_.parent_path() / "overlay_depuracion.txt");
+#endif
   }
 }
 

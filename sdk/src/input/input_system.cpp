@@ -12,6 +12,7 @@
 #include <chrono>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include <rex/dbg.h>
 #include <rex/input/device_assignment.h>
@@ -286,10 +287,35 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
   if (!any) {
     return X_ERROR_DEVICE_NOT_CONNECTED;
   }
+  if (user_index == 0) {
+    const uint16_t synth = synthetic_buttons_.load(std::memory_order_acquire);
+    if (synth != 0) {
+      const int64_t now_ns = std::chrono::steady_clock::now().time_since_epoch().count();
+      if (now_ns < synthetic_until_ns_.load(std::memory_order_acquire)) {
+        merged.gamepad.buttons = uint16_t(merged.gamepad.buttons) | synth;
+        merged.packet_number =
+            uint32_t(merged.packet_number) + synthetic_packet_bump_.load(std::memory_order_relaxed) * 2 + 1;
+      } else if (synthetic_buttons_.exchange(0, std::memory_order_acq_rel) != 0) {
+        synthetic_keyup_pending_.store(true, std::memory_order_release);
+        synthetic_packet_bump_.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
+  }
   if (out_state) {
     *out_state = merged;
   }
   return X_ERROR_SUCCESS;
+}
+
+void InputSystem::PulseSyntheticButton(uint16_t button_mask, uint16_t vk_pad,
+                                       uint32_t duration_ms) {
+  const int64_t now_ns = std::chrono::steady_clock::now().time_since_epoch().count();
+  synthetic_vk_pad_.store(vk_pad, std::memory_order_release);
+  synthetic_until_ns_.store(now_ns + int64_t(duration_ms) * 1000000ll, std::memory_order_release);
+  synthetic_keyup_pending_.store(false, std::memory_order_release);
+  synthetic_keydown_pending_.store(true, std::memory_order_release);
+  synthetic_packet_bump_.fetch_add(1, std::memory_order_relaxed);
+  synthetic_buttons_.store(button_mask, std::memory_order_release);
 }
 
 X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration) {
@@ -344,6 +370,23 @@ X_RESULT InputSystem::GetKeystroke(uint32_t user_index, uint32_t flags,
   SCOPE_profile_cpu_f("hid");
   if (!assignment_) {
     return X_ERROR_DEVICE_NOT_CONNECTED;
+  }
+
+  if (user_index == 0 && out_keystroke) {
+    if (synthetic_keydown_pending_.exchange(false, std::memory_order_acq_rel)) {
+      std::memset(out_keystroke, 0, sizeof(*out_keystroke));
+      out_keystroke->virtual_key = synthetic_vk_pad_.load(std::memory_order_acquire);
+      out_keystroke->flags = X_INPUT_KEYSTROKE_KEYDOWN;
+      out_keystroke->user_index = 0;
+      return X_ERROR_SUCCESS;
+    }
+    if (synthetic_keyup_pending_.exchange(false, std::memory_order_acq_rel)) {
+      std::memset(out_keystroke, 0, sizeof(*out_keystroke));
+      out_keystroke->virtual_key = synthetic_vk_pad_.load(std::memory_order_acquire);
+      out_keystroke->flags = X_INPUT_KEYSTROKE_KEYUP;
+      out_keystroke->user_index = 0;
+      return X_ERROR_SUCCESS;
+    }
   }
 
   RefreshDevices();

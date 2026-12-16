@@ -23,6 +23,7 @@
 #include <rex/audio/conversion.h>
 #include <rex/audio/downmix.h>
 #include <rex/audio/flags.h>
+#include <rex/audio/audio_system.h>
 #include <rex/audio/sdl/sdl_audio_driver.h>
 #include <rex/cvar.h>
 #include <rex/dbg.h>
@@ -457,7 +458,7 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
           driver->frames_queued_.pop();
           const size_t inicio = driver->rafaga_.size();
           driver->rafaga_.resize(inicio + size_t(sample_count));
-          if (REXCVAR_GET(audio_mute)) {
+          if (REXCVAR_GET(audio_mute) || IsFocusMuted()) {
             std::fill(driver->rafaga_.begin() + inicio, driver->rafaga_.end(), 0.0f);
           } else if (driver->sdl_device_channels_ == 2) {
             conversion::sequential_6_BE_to_interleaved_2_LE(driver->rafaga_.data() + inicio, buffer,
@@ -514,7 +515,7 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
     } else {
       auto buffer = driver->frames_queued_.front();
       driver->frames_queued_.pop();
-      if (REXCVAR_GET(audio_mute)) {
+      if (REXCVAR_GET(audio_mute) || IsFocusMuted()) {
         std::memset(data, 0, len);
       } else {
         switch (driver->sdl_device_channels_) {

@@ -48,6 +48,10 @@ class InputSystem : public system::IInputSystem {
   X_RESULT SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration);
   X_RESULT GetKeystroke(uint32_t user_index, uint32_t flags, X_INPUT_KEYSTROKE* out_keystroke);
 
+  // Injects a brief synthetic button press for player 1 (e.g. Start/Pause on Alt+Tab)
+  // even when the window has lost focus.
+  void PulseSyntheticButton(uint16_t button_mask, uint16_t vk_pad, uint32_t duration_ms = 180);
+
  private:
   /// Re-enumerates every driver and notifies the assignment when the set
   /// changed.
@@ -71,6 +75,14 @@ class InputSystem : public system::IInputSystem {
   // to be called on every GetState, SetState and GetCapabilities from the game (several per frame),
   // allocating memory and querying every driver each time. See RefreshDevices.
   std::atomic<int64_t> ultimo_refresco_ns_{0};
+
+  // Synthetic button pulse for user 0 (e.g. auto-pause on Alt+Tab).
+  std::atomic<uint16_t> synthetic_buttons_{0};
+  std::atomic<uint16_t> synthetic_vk_pad_{0};
+  std::atomic<int64_t> synthetic_until_ns_{0};
+  std::atomic<bool> synthetic_keydown_pending_{false};
+  std::atomic<bool> synthetic_keyup_pending_{false};
+  std::atomic<uint32_t> synthetic_packet_bump_{0};
 };
 
 /// Create a default InputSystem with SDL + NOP drivers.

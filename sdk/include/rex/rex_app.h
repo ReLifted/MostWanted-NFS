@@ -261,6 +261,13 @@ class ReXApp : public ui::WindowedApp, public ui::WindowListener, public ui::Win
   /// Set a callback that provides guest frame stats to the debug overlay.
   void SetGuestFrameStats(ui::DebugOverlayDialog::FrameStatsProvider provider);
 
+  /// Show or hide the built-in performance/FPS debug overlay (F3).
+  void SetDebugOverlayVisible(bool visible);
+  bool IsDebugOverlayVisible() const { return debug_overlay_ != nullptr; }
+
+  /// Called when the built-in debug overlay is toggled via keybind (F3).
+  virtual void OnDebugOverlayToggled(bool visible) { (void)visible; }
+
  private:
   std::function<void(PathConfig)> MakeResumeCallback();
 
