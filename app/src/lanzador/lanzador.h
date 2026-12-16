@@ -59,6 +59,14 @@ class LiveSettings final : public rex::ui::ImGuiDialog {
   std::filesystem::path config_;
 };
 
+class ControlsOverlay final : public rex::ui::ImGuiDialog {
+ public:
+  explicit ControlsOverlay(rex::ui::ImGuiDrawer* drawer) : rex::ui::ImGuiDialog(drawer) {}
+  bool NeedsContinuousRepaint() const override { return false; }
+ private:
+  void OnDraw(ImGuiIO& io) override;
+};
+
 class Lanzador : public rex::ui::ImGuiDialog {
  public:
   struct Callbacks {

@@ -6,8 +6,12 @@
 
 #include "renderer/live_stats.h"
 #include "renderer/display.h"
+#include <rex/audio/audio_system.h>
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
+#include <rex/input/input.h>
+#include <rex/input/input_system.h>
+#include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/logging.h>
 #include <rex/rex_app.h>
 #include <rex/ui/keybinds.h>
@@ -346,6 +350,42 @@ class NfsmwApp : public rex::ReXApp {
 
     // FPS counter for the F3 overlay, see below.
     SetGuestFrameStats([this] { return MuestreaFotograma(); });
+    if (rex::cvar::GetFlagByName("nfsmw_mostrar_fps") == "true") {
+      SetDebugOverlayVisible(true);
+    }
+    rex::cvar::RegisterChangeCallback("nfsmw_mostrar_fps", [this](std::string_view, std::string_view value) {
+      const bool mostrar = (value == "true");
+      app_context().CallInUIThreadDeferred([this, mostrar]() {
+        if (juego_en_marcha_) SetDebugOverlayVisible(mostrar);
+      });
+    });
+    if (rex::cvar::GetFlagByName("nfsmw_mostrar_controles") == "true" && imgui_drawer()) {
+      controls_overlay_ = std::make_unique<nfsmw::lanzador::ControlsOverlay>(imgui_drawer());
+    }
+    rex::cvar::RegisterChangeCallback("nfsmw_mostrar_controles", [this](std::string_view, std::string_view value) {
+      const bool mostrar = (value == "true");
+      app_context().CallInUIThreadDeferred([this, mostrar]() {
+        if (!juego_en_marcha_) return;
+        if (mostrar) {
+          if (!controls_overlay_ && imgui_drawer())
+            controls_overlay_ = std::make_unique<nfsmw::lanzador::ControlsOverlay>(imgui_drawer());
+        } else {
+          controls_overlay_.reset();
+        }
+      });
+    });
+    rex::ui::RegisterBind("bind_controles", "F2", "Toggle controls overlay", [this] {
+      const bool mostrar = !controls_overlay_;
+      if (mostrar) {
+        if (imgui_drawer()) controls_overlay_ = std::make_unique<nfsmw::lanzador::ControlsOverlay>(imgui_drawer());
+      } else {
+        controls_overlay_.reset();
+      }
+      const char* target = mostrar ? "true" : "false";
+      if (rex::cvar::GetFlagByName("nfsmw_mostrar_controles") != target) {
+        rex::cvar::SetFlagByName("nfsmw_mostrar_controles", target);
+      }
+    });
     rex::ui::RegisterBind("bind_settings", "F4", "Live settings", [this] {
       if (live_settings_) live_settings_.reset();
       else if (imgui_drawer()) live_settings_ = std::make_unique<nfsmw::lanzador::LiveSettings>(imgui_drawer(), live_config_);
@@ -390,7 +430,33 @@ class NfsmwApp : public rex::ReXApp {
 #endif
   }
 
+  void OnDebugOverlayToggled(bool visible) override {
+    if (!juego_en_marcha_) return;
+    const char* target = visible ? "true" : "false";
+    if (rex::cvar::GetFlagByName("nfsmw_mostrar_fps") != target) {
+      rex::cvar::SetFlagByName("nfsmw_mostrar_fps", target);
+    }
+  }
+
+  void OnWindowFocusChanged(bool has_focus) override {
+    if (!juego_en_marcha_) return;
+    rex::audio::SetFocusMuted(!has_focus);
+    if (!has_focus && rex::cvar::GetFlagByName("nfsmw_prueba_botones").empty() &&
+        rex::input::mnk::GetInputContext() == rex::input::mnk::InputContext::kDriving) {
+      if (runtime() && runtime()->input_system()) {
+        static_cast<rex::input::InputSystem*>(runtime()->input_system())
+            ->PulseSyntheticButton(rex::input::X_INPUT_GAMEPAD_START, 0x5814, 180);
+      }
+    }
+  }
+
   void OnShutdown() override {
+    juego_en_marcha_ = false;
+    rex::audio::SetFocusMuted(false);
+    rex::cvar::UnregisterChangeCallbacks("nfsmw_mostrar_fps");
+    rex::cvar::UnregisterChangeCallbacks("nfsmw_mostrar_controles");
+    rex::ui::UnregisterBind("bind_controles");
+    controls_overlay_.reset();
     live_settings_.reset();
     nfsmw::trucos::Parar();
     nfsmw::perfil_pc::Parar();
@@ -400,6 +466,7 @@ class NfsmwApp : public rex::ReXApp {
  private:
   std::filesystem::path live_config_;
   std::unique_ptr<nfsmw::lanzador::LiveSettings> live_settings_;
+  std::unique_ptr<nfsmw::lanzador::ControlsOverlay> controls_overlay_;
   bool juego_en_marcha_ = false;         // the launcher is done and the game set up
   bool juego_por_linea_ = false;         // started with --game_data_root on the command line
   bool volviendo_al_lanzador_ = false;   // the launcher was already started again

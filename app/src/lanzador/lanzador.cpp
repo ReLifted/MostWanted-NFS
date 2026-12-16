@@ -18,6 +18,7 @@
 
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
+#include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/logging.h>
 #include <rex/platform.h>
 #include <rex/ui/image_decode.h>
@@ -44,6 +45,10 @@ REXCVAR_DEFINE_BOOL(nfsmw_lanzador_omitir, false, "Interfaz",
                     "Interno: el lanzador reinicia el juego con esto para no volver a mostrarse");
 REXCVAR_DEFINE_STRING(nfsmw_juego, "", "Interfaz",
                       "Copia del juego elegida en el lanzador: una .iso o una carpeta con default.xex");
+REXCVAR_DEFINE_BOOL(nfsmw_mostrar_fps, false, "Interfaz",
+                    "Mostrar el contador de FPS y rendimiento al jugar (F3)");
+REXCVAR_DEFINE_BOOL(nfsmw_mostrar_controles, true, "Interfaz",
+                    "Mostrar el overlay con la traduccion de controles a PC al jugar (F2)");
 
 namespace nfsmw::lanzador {
 
@@ -1111,7 +1116,7 @@ static void ColorSettings() {
 void LiveSettings::OnDraw(ImGuiIO& io) {
   g_escala = std::clamp(io.DisplaySize.y / 900.f, .75f, 1.6f);
   ImGui::SetNextWindowPos({io.DisplaySize.x - S(18), S(18)}, ImGuiCond_Appearing, {1, 0});
-  const float alto = Cv("nfsmw_posproceso") == "personalizado" ? 760.f : 430.f;
+  const float alto = Cv("nfsmw_posproceso") == "personalizado" ? 830.f : 500.f;
   ImGui::SetNextWindowSize({std::min(S(660), io.DisplaySize.x * .95f), std::min(S(alto), io.DisplaySize.y * .92f)});
   ImGui::PushStyleColor(ImGuiCol_TitleBg, kCampo);
   ImGui::PushStyleColor(ImGuiCol_TitleBgActive, kHover);
@@ -1131,6 +1136,8 @@ void LiveSettings::OnDraw(ImGuiIO& io) {
     Fuente(false, 17);
     g_interior = ImGui::GetContentRegionAvail().x;
     BoolCvar(T("graf.completa"), "fullscreen");
+    BoolCvar(T("graf.mostrar_fps"), "nfsmw_mostrar_fps");
+    BoolCvar(T("graf.mostrar_controles"), "nfsmw_mostrar_controles");
     SegCvar(T("aspecto"), "nfsmw_aspecto",
             {{"@auto_corto", "auto"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"32:9", "32:9"}});
     Porcentaje(T("fov"), "nfsmw_fov", 75, 135);
@@ -1326,6 +1333,10 @@ void Lanzador::DibujarGraficos() {
     Dispositivos(T("gpu"), "vulkan_device", rex::ui::vulkan::VulkanProvider::DeviceLabels(), 0);
     BoolCvar(T("graf.shaders_opt"), "nfsmw_spirv_optimizar");
     Nota(T("graf.shaders_opt_nota"));
+    BoolCvar(T("graf.mostrar_fps"), "nfsmw_mostrar_fps");
+    Nota(T("graf.mostrar_fps_nota"));
+    BoolCvar(T("graf.mostrar_controles"), "nfsmw_mostrar_controles");
+    Nota(T("graf.mostrar_controles_nota"));
   }
   {
     Seccion t(T("graf.imagen"));
@@ -2077,6 +2088,96 @@ void Lanzador::DibujarTarea() {
 
   ImGui::SetCursorScreenPos(ImVec2(p.x + ancho - S(28) - S(140), p.y + alto - S(26) - S(44)));
   if (Boton(ConId(T("btn.cancelar"), "cancelar").c_str(), false, ImVec2(S(140), S(44)))) cancelar_ = true;
+}
+
+void ControlsOverlay::OnDraw(ImGuiIO& io) {
+  g_escala = std::clamp(io.DisplaySize.y / 900.f, .75f, 1.5f);
+  const bool en_menu = rex::input::mnk::GetInputContext() == rex::input::mnk::InputContext::kMenu;
+  const bool teclas_menu = en_menu && Cv("mnk_context_menu_keys") == "true";
+
+  auto tecla_de = [&](const char* cvar, const char* defecto, const char* reemplazo_menu) -> std::string {
+    const std::string v = Cv(cvar);
+    if (teclas_menu && reemplazo_menu != nullptr && v == defecto) {
+      return Legible(reemplazo_menu);
+    }
+    return Legible(v);
+  };
+
+  ImGui::SetNextWindowPos({io.DisplaySize.x - S(14), S(14)}, ImGuiCond_FirstUseEver, {1.0f, 0.0f});
+  ImGui::SetNextWindowBgAlpha(0.84f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, S(6));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(12), S(8)));
+  ImGui::PushStyleColor(ImGuiCol_TitleBg, kCampo);
+  ImGui::PushStyleColor(ImGuiCol_TitleBgActive, kHover);
+  ImGui::PushStyleColor(ImGuiCol_Border, kBorde);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, kFondo);
+  ImGui::PushStyleColor(ImGuiCol_Text, kTexto);
+
+  const std::string titulo = std::string(T(en_menu ? "ov.titulo_menu" : "ov.titulo_carrera")) + "###nfsmw_controles";
+  const ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+                                 ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+                                 ImGuiWindowFlags_NoResize;
+  if (ImGui::Begin(titulo.c_str(), nullptr, flags)) {
+    Fuente(false, 15.0f);
+    constexpr ImU32 kBtnA = IM_COL32(110, 224, 128, 255);
+    constexpr ImU32 kBtnB = IM_COL32(255, 118, 118, 255);
+    constexpr ImU32 kBtnX = IM_COL32(106, 182, 255, 255);
+    constexpr ImU32 kBtnY = IM_COL32(255, 218, 96, 255);
+
+    if (ImGui::BeginTable("##controles_tabla", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX)) {
+      ImGui::TableSetupColumn("btn", ImGuiTableColumnFlags_WidthFixed, S(64));
+      ImGui::TableSetupColumn("pc", ImGuiTableColumnFlags_WidthFixed, S(148));
+      ImGui::TableSetupColumn("acc", ImGuiTableColumnFlags_WidthFixed);
+
+      auto fila = [&](const char* boton, ImU32 color_btn, const std::string& pc, const char* accion) {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+        Fuente(true, 15.0f);
+        TextoColor(color_btn, boton);
+        ImGui::PopFont();
+        ImGui::TableSetColumnIndex(1);
+        Fuente(true, 15.0f);
+        TextoColor(kResalte, pc.c_str());
+        ImGui::PopFont();
+        ImGui::TableSetColumnIndex(2);
+        TextoColor(kSuave, accion);
+      };
+
+      const std::string lb_rb = Legible(Cv("keybind_left_shoulder")) + " / " + Legible(Cv("keybind_right_shoulder"));
+      if (en_menu) {
+        fila(T("ov.stick"), kSuave, "WASD / " + std::string(T("k.flechas")), T("ov.navegar"));
+        fila("A", kBtnA, tecla_de("keybind_a", "Space,Return", "Return"), T("ov.aceptar"));
+        fila("B", kBtnB, tecla_de("keybind_b", "Shift", "Escape"), T("ov.volver"));
+        fila("X", kBtnX, tecla_de("keybind_x", "Control,Backspace", "Backspace"), T("ov.accion_menu"));
+        fila("Y", kBtnY, Legible(Cv("keybind_y")), T("ov.opciones"));
+        fila("LB / RB", kSuave, lb_rb, T("ov.pestanas"));
+        if (!teclas_menu || Cv("keybind_start") != "Escape") {
+          fila("Start", kSuave, Legible(Cv("keybind_start")), T("ov.pausa"));
+        }
+      } else {
+        fila("RT", kSuave, Legible(Cv("keybind_right_trigger")), T("ov.acelerar"));
+        fila("LT", kSuave, Legible(Cv("keybind_left_trigger")), T("ov.frenar"));
+        fila(T("ov.stick"), kSuave,
+             Legible(Cv("keybind_lstick_left")) + " · " + Legible(Cv("keybind_lstick_right")), T("ov.girar"));
+        fila("A", kBtnA, Legible(Cv("keybind_a")), T("ov.freno_mano"));
+        fila("B", kBtnB, Legible(Cv("keybind_b")), T("ov.nitro"));
+        fila("X", kBtnX, Legible(Cv("keybind_x")), T("ov.ralenti"));
+        fila("Y", kBtnY, Legible(Cv("keybind_y")), T("ov.mirar_atras"));
+        fila("LB / RB", kSuave, lb_rb, T("ov.marcha_camara"));
+        fila("Start", kSuave, Legible(Cv("keybind_start")), T("ov.pausa"));
+        fila("Back", kSuave, Legible(Cv("keybind_back")), T("ov.resetear"));
+        const std::string cruceta = Legible(Cv("keybind_dpad_up")) + " / " + Legible(Cv("keybind_dpad_down")) +
+                                    " / " + Legible(Cv("keybind_dpad_left")) + " / " +
+                                    Legible(Cv("keybind_dpad_right"));
+        fila(T("ov.dpad"), kSuave, cruceta, T("ov.cruceta"));
+      }
+      ImGui::EndTable();
+    }
+    ImGui::PopFont();
+  }
+  ImGui::End();
+  ImGui::PopStyleColor(5);
+  ImGui::PopStyleVar(2);
 }
 
 }  // namespace nfsmw::lanzador
