@@ -43,12 +43,12 @@ class SDLWindowedAppContext final : public WindowedAppContext {
   // Window registry for event routing. UI thread only.
   void RegisterWindow(SDL_WindowID id, WindowSDL* window) { windows_.emplace(id, window); }
   void UnregisterWindow(SDL_WindowID id) { windows_.erase(id); }
-
- private:
   WindowSDL* GetWindow(SDL_WindowID id) const {
     auto it = windows_.find(id);
     return it != windows_.end() ? it->second : nullptr;
   }
+
+ private:
 
   void ProcessEvent(SDL_Event& event);
   void ProcessQuitRequest();

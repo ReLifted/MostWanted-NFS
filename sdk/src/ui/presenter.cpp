@@ -523,6 +523,8 @@ void Presenter::OnSurfaceResizeFromUIThread() {
     return;
   }
 
+  UpdateSurfaceMonitorFromUIThread(false);
+
   // Let the UI thread take ownership of painting (so the connection can be
   // updated) in a smooth way - downgrade to kUIThreadOnRequest rather than
   // kNone, because a forced repaint may not be necessary if, for example, the
@@ -549,6 +551,9 @@ void Presenter::PaintFromUIThread(bool force_paint) {
   // may still occur, for instance, if drawing to a composition surface in the
   // OS (which will still be live even if the window goes outside any monitor).
   // But a surface check still won't cause harm, for simplicity.
+  if (surface_ && !InSurfaceOnMonitorFromUIThread()) {
+    UpdateSurfaceMonitorFromUIThread(false);
+  }
   if (!InSurfaceOnMonitorFromUIThread()) {
     return;
   }
@@ -591,8 +596,11 @@ void Presenter::PaintFromUIThread(bool force_paint) {
       SetPaintModeFromUIThread(PaintMode::kUIThreadOnRequest);
     }
     // Try to recover from the connection becoming outdated in the previous
-    // paint.
-    if (surface_paint_connection_state_ == SurfacePaintConnectionState::kConnectedOutdated) {
+    // paint, or from an unconnected state when a forced paint arrives after
+    // restoring a minimized window.
+    if (surface_paint_connection_state_ == SurfacePaintConnectionState::kConnectedOutdated ||
+        (force_paint && surface_paint_connection_state_ ==
+                            SurfacePaintConnectionState::kUnconnectedRetryAtStateChange)) {
       UpdateSurfacePaintConnectionFromUIThread(nullptr, false);
     }
     // If still paintable or recovered successfully, paint.
@@ -920,10 +928,18 @@ void Presenter::RequestUIPaintFromUIThread() {
   // The connection state may be owned by the guest output thread now rather
   // than the UI thread, check whether it's not pointless to make the request
   // coarsely via paint_mode_.
-  if (!ui_drawers_.empty() && paint_mode_ != PaintMode::kNone) {
-    // The window must be present, otherwise the conditions wouldn't have been
-    // met.
-    window_->RequestPaint();
+  if (!ui_drawers_.empty()) {
+    if (paint_mode_ != PaintMode::kNone) {
+      // The window must be present, otherwise the conditions wouldn't have been
+      // met.
+      window_->RequestPaint();
+    } else if (surface_ && surface_paint_connection_state_ ==
+                               SurfacePaintConnectionState::kUnconnectedRetryAtStateChange) {
+      uint32_t surface_width = 0, surface_height = 0;
+      if (surface_->GetSize(surface_width, surface_height)) {
+        OnSurfaceResizeFromUIThread();
+      }
+    }
   }
 }
 
@@ -1542,7 +1558,7 @@ void Presenter::UpdateSurfacePaintConnectionFromUIThread(bool* repaint_needed_ou
           surface_paint_connection_has_implicit_vsync_ = is_vsync_implicit;
           surface_width_in_paint_connection_ = surface_width;
           surface_height_in_paint_connection_ = surface_height;
-          if (!is_reconnect) {
+          if (!is_reconnect && repaint_needed_out) {
             *repaint_needed_out = true;
           }
           break;

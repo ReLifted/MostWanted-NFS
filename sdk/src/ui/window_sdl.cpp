@@ -591,6 +591,9 @@ void WindowSDL::RequestPaintImpl() {
 
 void WindowSDL::HandlePaintEvent() {
   paint_pending_.store(false, std::memory_order_release);
+  if (sdl_window_ && (SDL_GetWindowFlags(sdl_window_) & SDL_WINDOW_MINIMIZED)) {
+    return;
+  }
   OnPaint();
 }
 
@@ -657,10 +660,23 @@ void WindowSDL::HandleWindowEvent(SDL_Event& event) {
       break;
     case SDL_EVENT_WINDOW_EXPOSED:
       // The platform cannot retain the previous image; force the paint.
-      OnPaint(true);
+      if (!(SDL_GetWindowFlags(sdl_window_) & SDL_WINDOW_MINIMIZED)) {
+        OnPaint(true);
+      }
+      break;
+    case SDL_EVENT_WINDOW_SHOWN:
+      if (!(SDL_GetWindowFlags(sdl_window_) & SDL_WINDOW_MINIMIZED)) {
+        OnPaint(true);
+      }
       break;
     case SDL_EVENT_WINDOW_MINIMIZED:
-      OnMinimized(destruction_receiver);
+      // Disconnect the presenter cleanly while the surface has zero area
+      // instead of letting continuous UI repaints fail against a minimized
+      // swapchain.
+      ReconnectPresenterSurfaceAfterRestore();
+      if (!destruction_receiver.IsWindowDestroyed()) {
+        OnMinimized(destruction_receiver);
+      }
       break;
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED: {
@@ -680,6 +696,19 @@ void WindowSDL::HandleWindowEvent(SDL_Event& event) {
       }
       if (!destruction_receiver.IsWindowDestroyed()) {
         OnPaint(true);
+        // On Windows, DWM/Vulkan may still report zero-area surface
+        // capabilities during the initial restore transition; schedule a
+        // deferred forced paint after the current event batch completes so
+        // the swapchain always recovers.
+        SDLWindowedAppContext* ctx = &sdl_app_context();
+        const SDL_WindowID id = sdl_window_id_;
+        ctx->CallInUIThreadDeferred([ctx, id] {
+          if (WindowSDL* w = ctx->GetWindow(id)) {
+            if (w->sdl_window_ && !(SDL_GetWindowFlags(w->sdl_window_) & SDL_WINDOW_MINIMIZED)) {
+              w->OnPaint(true);
+            }
+          }
+        });
       }
       break;
     }

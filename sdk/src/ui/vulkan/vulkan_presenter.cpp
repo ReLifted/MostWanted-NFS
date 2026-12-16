@@ -1091,6 +1091,15 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
     if (old_swapchain != VK_NULL_HANDLE) {
       dfn.vkDestroySwapchainKHR(device, old_swapchain, nullptr);
     }
+    // Reset anticipated acquire semaphores after retiring the old swapchain so
+    // an unused acquire on the retired swapchain never leaves a signaled
+    // semaphore behind.
+    for (VkSemaphore& sem : paint_context_.semaforos_anticipados) {
+      if (sem != VK_NULL_HANDLE) {
+        dfn.vkDestroySemaphore(device, sem, nullptr);
+        sem = VK_NULL_HANDLE;
+      }
+    }
     if (paint_context_.swapchain == VK_NULL_HANDLE) {
       // Couldn't create the swapchain for the existing surface - start over.
       paint_context_.DestroySwapchainAndVulkanSurface();
@@ -1921,18 +1930,19 @@ VkSwapchainKHR VulkanPresenter::PaintContext::PrepareForSwapchainRetirement() {
 }
 
 void VulkanPresenter::PaintContext::DestroySwapchainAndVulkanSurface() {
-  // The anticipated acquisition semaphores. Nothing is in flight here anymore.
-  for (VkSemaphore& sem : semaforos_anticipados) {
-    if (sem != VK_NULL_HANDLE) {
-      vulkan_device->functions().vkDestroySemaphore(vulkan_device->device(), sem, nullptr);
-      sem = VK_NULL_HANDLE;
-    }
-  }
   anticipada_valida = false;
   VkSwapchainKHR old_swapchain = PrepareForSwapchainRetirement();
   if (old_swapchain != VK_NULL_HANDLE) {
     vulkan_device->functions().vkDestroySwapchainKHR(vulkan_device->device(), old_swapchain,
                                                      nullptr);
+  }
+  // The anticipated acquisition semaphores. Destroyed after awaiting all
+  // submissions and destroying the swapchain so nothing references them.
+  for (VkSemaphore& sem : semaforos_anticipados) {
+    if (sem != VK_NULL_HANDLE) {
+      vulkan_device->functions().vkDestroySemaphore(vulkan_device->device(), sem, nullptr);
+      sem = VK_NULL_HANDLE;
+    }
   }
   present_queue_family = UINT32_MAX;
   if (vulkan_surface != VK_NULL_HANDLE) {
