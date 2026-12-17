@@ -15,7 +15,7 @@
 **Native Windows x64 static recompilation of Need for Speed: Most Wanted (2005, Xbox 360)**  
 *Native Vulkan 1.1 renderer · Uncapped FPS (250–700 FPS) · SDL3 input & audio · FFmpeg cutscenes · 100% Offline*
 
-[![Windows x64](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/ReLifted/MostWanted-recomp/releases/latest)
+[![Windows x64](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/ReLifted/MostWanted-NFS/releases/latest)
 [![Vulkan 1.1](https://img.shields.io/badge/Renderer-Native%20Vulkan%201.1-AC162C?style=for-the-badge&logo=vulkan)](#performance--benchmarks)
 [![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-2EA043?style=for-the-badge)](#)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-FFA453?style=for-the-badge)](LICENSE)
@@ -92,24 +92,20 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 
 ## Getting Started
 
-### Windows installer
+### Build from source on Windows
 
-1. Download the Windows x64 setup package from [Releases](https://github.com/ReLifted/MostWanted-recomp/releases/latest). Setup registers the game with [ReLifted Launcher](https://github.com/ReLifted/Launcher) and reuses an existing installation. If .NET 10 Desktop Runtime x64 is missing, setup downloads it from Microsoft and requests permission to install it.
-2. Open **Most Wanted ReLifted.exe** or its shortcut. The shared library selects Most Wanted, including when another game already opened the launcher.
-3. Choose **Set up**. In the original game launcher, select your compatible Xbox 360 ISO or a folder containing `default.xex`. Start the game to prepare the shader library. Later launches can use **Play** directly.
+1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.1.1 release includes the source, build tools and a SHA-256 checksum.
+2. From the project folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1`. The setup assistant can install missing build tools through `winget`. For manual or offline setup, follow the [Windows build guide](docs/windows-build.md).
+3. Select your compatible Xbox 360 ISO or extracted folder containing `default.xex`. PAL Europe is the verified edition. The assistant builds the game in a private workspace and offers to launch it.
+4. For later sessions, open **Most Wanted ReLifted.exe** in the private `build/run-pc-eu/` directory. Keep the executable next to its `data/` folder. Use **Diagnostics → Verify copy** to check the executable fingerprint, required archives, video files and available storage.
 
-### Portable Windows build
+### Using the shared ReLifted Launcher
 
-Extract the complete ZIP and keep `Most Wanted ReLifted.exe`, `relifted.game.json` and `data\` together. Open the game executable. It uses the shared launcher when installed and the portable copy otherwise. The portable launcher requires .NET 10 Desktop Runtime x64.
+The Windows setup package registers Most Wanted with [ReLifted Launcher](https://github.com/ReLifted/Launcher) and reuses an existing installation. The portable package uses the installed launcher when available or its bundled copy otherwise. Keep `Most Wanted ReLifted.exe`, `relifted.game.json` and `data/` together. The shared and portable launchers require .NET 10 Desktop Runtime x64.
 
-### Build from source
+Open **Most Wanted ReLifted.exe** to select the game in the shared library. Choose **Set up** to select your copy and prepare shaders through the original game launcher. Once setup is complete, use **Play**.
 
-1. Clone this repository and run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1` (auto-installs build tools via `winget`), or follow the [Windows build guide](docs/windows-build.md) for a manual/offline build.
-2. Run `tools/relifted/build_eu.ps1` in PowerShell (PAL Europe is the default build).
-3. Launch **Most Wanted ReLifted.exe** in your private `build/run-pc-eu/` directory (keep the starter next to its `data/` folder).
-4. In **Diagnostics**, click **Verify copy** to check the executable fingerprint, required archives, video files, and available storage.
-
-For packaging, set `RELIFTED_LAUNCHER_DIR` to a directory containing `ReLiftedLauncher.exe` and `ReLifted-Launcher-0.1.2-win-x64-Setup.exe` from the [v0.1.2 release](https://github.com/ReLifted/Launcher/releases/tag/v0.1.2). The build scripts also recognize a sibling launcher checkout with published artifacts. The installer build checks both SHA-256 hashes and produces the setup package and portable ZIP. A source build can still use the original game launcher if the portable executable is unavailable.
+For local packaging, set `RELIFTED_LAUNCHER_DIR` to a directory containing the extracted `ReLiftedLauncher.exe` and `ReLifted-Launcher-0.1.2-win-x64-Setup.exe` from the [launcher v0.1.2 release](https://github.com/ReLifted/Launcher/releases/tag/v0.1.2). The build scripts also recognize a sibling launcher checkout with published artifacts. The installer build checks both SHA-256 hashes and produces the setup package and portable ZIP. A source build can use the original game launcher if the shared launcher is unavailable.
 
 The original game launcher defaults to English and supports **Spanish, Portuguese, German, Italian, French**, and the Windows system language under **Settings**.
 
