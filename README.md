@@ -16,7 +16,7 @@
 *Native Vulkan 1.1 renderer · Uncapped FPS (250–700 FPS) · SDL3 input & audio · FFmpeg cutscenes · 100% Offline*
 
 [![Windows x64](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/ReLifted/MostWanted-recomp/releases/latest)
-[![Vulkan 1.1](https://img.shields.io/badge/Renderer-Native%20Vulkan%201.1-AC162C?style=for-the-badge&logo=vulkan)](docs/m6-performance-matrix.md)
+[![Vulkan 1.1](https://img.shields.io/badge/Renderer-Native%20Vulkan%201.1-AC162C?style=for-the-badge&logo=vulkan)](#performance--benchmarks)
 [![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-2EA043?style=for-the-badge)](#)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-FFA453?style=for-the-badge)](LICENSE)
 
@@ -73,8 +73,6 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 <div align="center">
   <img src="docs/screenshots/performance-chart.svg" alt="Most Wanted ReLifted Uncapped FPS Performance Chart" width="820">
 </div>
-
-See [docs/m6-performance-matrix.md](docs/m6-performance-matrix.md) and [docs/relifted-verification.md](docs/relifted-verification.md) for full methodology, frame pacing, and city-entry upload benchmarks.
 
 ---
 
@@ -175,12 +173,6 @@ Run the public synthetic test suite without an ISO or network connection:
 ```powershell
 python -B -X utf8 tools/relifted/test_m7_public.py
 ```
-
-Additional documentation:
-- [Gameplay Coverage Matrix](docs/m5-coverage-matrix.md)
-- [Performance & Compatibility Matrix](docs/m6-performance-matrix.md)
-- [Launcher & Renderer Verification](docs/relifted-verification.md)
-- [Release Checklist](docs/m7-release-checklist.md)
 
 ## License and Credits
 
