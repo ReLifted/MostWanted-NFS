@@ -49,7 +49,7 @@
 //     memory ends up identical). The addresses, with the same arithmetic (64 bits where the original adds
 //     in 64 and the address is the low part).
 //   - The same calls, to the same names (sub_X: they go through their hooks, as in the original, whose
-//     calls tools/llamadas_directas.py leaves as sub_X), in the same order, with the same 64-bit arguments,
+//     calls tools/rewrite_direct_calls.py leaves as sub_X), in the same order, with the same 64-bit arguments,
 //     the same lr and r1 = the 784-byte frame.
 //   - What is prefetched is read-only and PRFM (which never faults): +28 and +43 of submesh i+1, which
 //     exists and whose +28 the original always reads, and the solid's texture table only when the original
@@ -101,7 +101,7 @@ REXCVAR_DEFINE_BOOL(nfsmw_eview_nativo, true, "NFSMW",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 // This file only names by their 8 digits the functions it hooks or that were already hooked
-// (tools/llamadas_directas.py treats any 82xxxxxx address in app/src as hooked); the rest are split (8245_4428).
+// (tools/rewrite_direct_calls.py treats any 82xxxxxx address in app/src as hooked); the rest are split (8245_4428).
 REX_EXTERN(__imp__sub_8243E358);  // original Render (the hook is in nfsmw_sombras_lod.cpp and calls Render() from here)
 REX_EXTERN(__imp__sub_82452868);  // draw packet
 REX_EXTERN(__imp__sub_82500010);
@@ -832,7 +832,7 @@ void Render(PPCContext& ctx, uint8_t* base) {
 
 }  // namespace nfsmw::eview
 
-// Render's calls to these four functions must go to sub_X and not to __imp__sub_X (tools/llamadas_directas.py
+// Render's calls to these four functions must go to sub_X and not to __imp__sub_X (tools/rewrite_direct_calls.py
 // leaves them as sub_X because they are hooked here). Only Render calls them: the hooks change nothing for anyone
 // else.
 REX_HOOK_RAW(sub_82452868) {  // the draw packet of each submesh

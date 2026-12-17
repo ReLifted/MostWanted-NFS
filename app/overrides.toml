@@ -80,7 +80,7 @@ ctr_as_local = true
 # local variables the tail received them as zero, and the game hung at the EA video
 # (sub_826E724C did bctrl with ctr = 0). share_registers on the tail plus the codegen patch
 # (emit_call_sharing_registers) make the function that jumps pass its registers through ctx.
-# List generated with tools/lee_antes.py (reads before writes in the generated code); the ones
+# List generated with tools/scan_uninit_reads.py (reads before writes in the generated code); the ones
 # in huecos.toml carry the mark on their own line.
 "0x82636A50" = { share_registers = true }
 "0x82636A60" = { share_registers = true }

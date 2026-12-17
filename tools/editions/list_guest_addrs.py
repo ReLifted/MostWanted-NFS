@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Lists every guest address (0x82xxxxxx) that an application tree uses, one per line, for emparejar.py.
+# Lists every guest address (0x82xxxxxx) that an application tree uses, one per line, for match_editions.py.
 #
 # A tree uses addresses in several places: its sources (hooks, overrides and constants), the code generator settings
 # (nfsmw.toml, overrides.toml, huecos.toml, generated/rexglue.cmake), the linker order (orden_funciones.ld), the
@@ -7,8 +7,8 @@
 # generated code. The partition and the generated code only exist after running the code generator on the tree, so
 # generate the reference tree first.
 #
-# Usage: direcciones.py [tree, default app] > addresses.txt
-#        emparejar.py <PAL image> <other image> <output.tsv> < addresses.txt
+# Usage: list_guest_addrs.py [tree, default app] > addresses.txt
+#        match_editions.py <PAL image> <other image> <output.tsv> < addresses.txt
 import glob
 import json
 import os
@@ -16,7 +16,7 @@ import re
 import sys
 
 ADDRESS = re.compile(r'(?<![0-9A-Fa-f])82[0-9A-Fa-f]{6}(?![0-9A-Fa-f])')
-# names split in two and joined by the preprocessor, e.g. UNIR_(__imp__sub_824F, D7C0) (see crear_arbol.py)
+# names split in two and joined by the preprocessor, e.g. UNIR_(__imp__sub_824F, D7C0) (see generate_edition_tree.py)
 SPLIT = re.compile(r'(sub_)(82[0-9A-Fa-f]{0,6})(\s*,\s*)([0-9A-Fa-f]{1,6})(?![0-9A-Fa-f])')
 # headers with SPIR-V or other binary data written in hexadecimal: not addresses
 BINARY = ('_spirv.h', '_ps.h', '_vs.h')

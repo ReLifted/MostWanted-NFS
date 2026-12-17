@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 # Strict check of the hooked functions in another edition: every "lis rX,HIGH" + instruction pair with
 # base rX (addi, ori, loads and stores) must compute, in the other edition, the exact translation of the
-# Spanish address. verificar_ganchos.py accepts any value in those pairs (they are addresses); here it is
+# Spanish address. verify_hook_addrs.py accepts any value in those pairs (they are addresses); here it is
 # checked that they are the right address:
 #   .text  -> the translation by anchors;
 #   .rdata -> the same 16 bytes in both editions;
 #   .data  -> the translation by references (the edition's desplazamientos_datos.json) or the same
 #             address if the edition does not have it (.data unmoved).
-# Usage: verificar_parejas.py <PAL image> <other image> <table.tsv> <PAL partition> <addresses>
+# Usage: verify_pair_addrs.py <PAL image> <other image> <table.tsv> <PAL partition> <addresses>
 #        [desplazamientos.json]
 import bisect, json, struct, sys
 import numpy as np
-from emparejar import BASE, anclas, huellas, normalizar, secciones
+from match_editions import BASE, anclas, huellas, normalizar, secciones
 
 
 def main():

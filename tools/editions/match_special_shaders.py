@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Finds in another edition the three shaders the renderer recognizes by fingerprint (bright pass, sky and
-# composition) by comparing the microcode, and prints their XXH3 fingerprints (computed by xxh3.exe).
-# Usage: shaders_especiales.py <PAL containers> <other containers> <xxh3 PAL> <xxh3 other>
+# composition) by comparing the microcode, and prints their XXH3 fingerprints (computed by hash_xxh3.exe).
+# Usage: match_special_shaders.py <PAL containers> <other containers> <xxh3 PAL> <xxh3 other>
 import os, sys
 
 

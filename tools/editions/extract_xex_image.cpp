@@ -1,12 +1,12 @@
-// Writes the PE image inside a default.xex (decrypted and decompressed), the input of emparejar.py.
+// Writes the PE image inside a default.xex (decrypted and decompressed), the input of match_editions.py.
 //
-//   imagen_xex <default.xex> <output image>
+//   extract_xex_image <default.xex> <output image>
 //
 // Retail discs are AES-128 encrypted and LZX compressed; fan translations are often plain or use basic
 // compression. All three are accepted, the same as the launcher's shader generator
 // (app/src/lanzador/shaders.cpp).
 //
-// Build: clang++ -std=c++20 imagen_xex.cpp lzxd.c system.c -I<libmspack/mspack> -I<sdk/thirdparty>
+// Build: clang++ -std=c++20 extract_xex_image.cpp lzxd.c system.c -I<libmspack/mspack> -I<sdk/thirdparty>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -172,7 +172,7 @@ Bytes XexImage(const Bytes& xex) {
 
 int main(int argc, char** argv) try {
   if (argc != 3) {
-    std::fprintf(stderr, "usage: imagen_xex <default.xex> <output image>\n");
+    std::fprintf(stderr, "usage: extract_xex_image <default.xex> <output image>\n");
     return 1;
   }
   std::ifstream in(argv[1], std::ios::binary);
@@ -183,6 +183,6 @@ int main(int argc, char** argv) try {
   std::printf("%zu bytes\n", image.size());
   return 0;
 } catch (const std::exception& e) {
-  std::fprintf(stderr, "imagen_xex: %s\n", e.what());
+  std::fprintf(stderr, "extract_xex_image: %s\n", e.what());
   return 2;
 }

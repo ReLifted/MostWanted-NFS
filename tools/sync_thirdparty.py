@@ -4,7 +4,7 @@ sdk/thirdparty only carries the files this port changed (see THIRD_PARTY_NOTICES
 ReXGlue SDK release this port is based on and its submodules. This script clones that release with its submodules
 into a temporary folder and copies every file that sdk/thirdparty does not have yet; files already there are kept.
 
-Usage: python tools/fetch_thirdparty.py
+Usage: python tools/sync_thirdparty.py
 Needs git.
 """
 import os

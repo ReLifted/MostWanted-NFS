@@ -2,7 +2,7 @@
 # Checks that the functions we hook or reimplement natively are identical in another edition, from start
 # to end and without normalizing structure offsets.
 #
-# emparejar.py only compares 16 instructions and removes every 16-bit immediate, including the one in
+# match_editions.py only compares 16 instructions and removes every 16-bit immediate, including the one in
 # "lwz r3,0x854(r31)", which is a structure field. A native function depends on those fields. Here whole
 # functions are compared (up to the next function in the codegen partition) with these rules:
 #   - identical words: fine;
@@ -13,11 +13,11 @@
 #   - data words inside the function (jump tables): if they are .text addresses, translated.
 # Everything else is reported.
 #
-# Usage: verificar_ganchos.py <PAL image> <other image> <table.tsv of all addresses> <PAL partition>
+# Usage: verify_hook_addrs.py <PAL image> <other image> <table.tsv of all addresses> <PAL partition>
 #        <addresses>
 import bisect, json, struct, sys
 import numpy as np
-from emparejar import secciones, BASE
+from match_editions import secciones, BASE
 
 
 def main():

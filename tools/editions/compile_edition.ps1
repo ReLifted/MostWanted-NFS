@@ -1,6 +1,6 @@
-# Builds the NRO of another edition (app_<edition>, made by crear_arbol.py) with the same paths as the default tree.
+# Builds the NRO of another edition (app_<edition>, made by generate_edition_tree.py) with the same paths as the default tree.
 #
-#   powershell -ExecutionPolicy Bypass -File tools\editions\build_edition.ps1 -Edition usa
+#   powershell -ExecutionPolicy Bypass -File tools\editions\compile_edition.ps1 -Edition usa
 #
 # GCC includes the path of the source file in the profile hash of functions with internal linkage, so the profile
 # only matches fully when an edition is compiled from the same paths as the PAL build. While the build runs,
@@ -19,11 +19,11 @@ $aside = Join-Path $root 'app_es_aparte'
 $tree = Join-Path $root "app_$Edition"
 $log = Join-Path $root "build_${Edition}.log"
 if (Test-Path $aside) { throw "A previous swap did not finish: $aside exists" }
-if (-not (Test-Path $tree)) { throw "$tree does not exist (tools\editions\crear_arbol.py creates it)" }
+if (-not (Test-Path $tree)) { throw "$tree does not exist (tools\editions\generate_edition_tree.py creates it)" }
 if (-not (Test-Path (Join-Path $root "pgo\$Edition"))) { throw "There is no profile in pgo\$Edition" }
 
 # Build folder: a copy of the default one with its timestamps. Only that first time are all the sources of the
-# edition marked as new, so Ninja compiles them all; afterwards crear_arbol.py only rewrites what changes.
+# edition marked as new, so Ninja compiles them all; afterwards generate_edition_tree.py only rewrites what changes.
 if (-not (Test-Path "$tree\out\sw8\CMakeCache.txt")) {
     robocopy "$app\out\sw8" "$tree\out\sw8" /E /COPY:DAT /DCOPY:DAT /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }

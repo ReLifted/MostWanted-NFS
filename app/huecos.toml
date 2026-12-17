@@ -1,5 +1,5 @@
 # ============================================================================
-#  Code gaps - generated file. Exclusions in tools/huecos_excluir.txt.
+#  Code gaps - generated file. Exclusions in tools/gaps_exclude.txt.
 #
 #  A gap is the span between the computed end of a function and the start
 #  of the next one. There are two kinds and they are fixed differently:
@@ -759,7 +759,7 @@
 # ============================================================================
 #  SUBDIVISION OF MULTI-ENTRY GAPS
 #
-#  Bug in tools/huecos.py: it assumed that one gap = one function.
+#  Bug in tools/find_gaps.py: it assumed that one gap = one function.
 #  Wrong. A gap is unclaimed space, and it can hold several small
 #  functions in a row (tables of 8- and 16-byte thunks). If only the
 #  start is declared, Discover swallows the whole gap as one function and the

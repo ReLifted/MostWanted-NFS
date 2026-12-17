@@ -948,7 +948,7 @@ inline void Material(PPCContext& ctx, uint8_t* base) {
 }  // namespace nfsmw::material
 
 // The hooks. The generated code's calls to these six addresses must go to sub_X and not to __imp__sub_X:
-// tools/llamadas_directas.py leaves them as sub_X because this file names their addresses.
+// tools/rewrite_direct_calls.py leaves them as sub_X because this file names their addresses.
 REX_HOOK_RAW(sub_824511E8) {
   nfsmw::material::Material(ctx, base);
 }

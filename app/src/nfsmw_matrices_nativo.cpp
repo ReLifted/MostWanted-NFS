@@ -96,7 +96,7 @@ REX_EXTERN(__imp__sub_824538D0);
 // The writers by their usual name: the hook in nfsmw_material_nativo.cpp (or the original, if there is none).
 REX_EXTERN(sub_82449C00);
 REX_EXTERN(sub_82449988);
-// The original normalization. The name is assembled from parts on purpose: tools/llamadas_directas.py treats
+// The original normalization. The name is assembled from parts on purpose: tools/rewrite_direct_calls.py treats
 // any address that appears whole in app/src as hooked, and its 70 calls from the generated code must stay
 // direct.
 #define NFSMW_MATRICES_UNIR_(a, b) a##b
@@ -992,7 +992,7 @@ inline void Matrices(PPCContext& ctx, uint8_t* base) {
 }  // namespace nfsmw::matrices
 
 // The hook. The 16 calls in the generated code must go to sub_824538D0 and not to __imp__sub_824538D0:
-// tools/llamadas_directas.py leaves them as sub_824538D0 because this file names the address.
+// tools/rewrite_direct_calls.py leaves them as sub_824538D0 because this file names the address.
 REX_HOOK_RAW(sub_824538D0) {
   nfsmw::matrices::Matrices(ctx, base);
 }

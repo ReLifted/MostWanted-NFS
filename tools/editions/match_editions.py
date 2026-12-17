@@ -9,7 +9,7 @@
 # .rdata: the contents (32 bytes) are searched for in the other edition; they must appear exactly once.
 # .data: same address if the surrounding bytes match (the section does not move between PAL and USA).
 #
-# Usage: emparejar.py <PAL image> <other image> <output.tsv> [addresses...]
+# Usage: match_editions.py <PAL image> <other image> <output.tsv> [addresses...]
 import bisect, struct, sys
 import numpy as np
 

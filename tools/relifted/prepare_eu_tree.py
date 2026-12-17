@@ -125,7 +125,7 @@ def edition_mapper(edition: str, table: pathlib.Path | None = None):
     if edition in {"es", "de", "fr", "it"}:
         return lambda address: address
     if edition != "usa" or not table:
-        raise ValueError("USA requires --address-table from tools/editions/emparejar.py")
+        raise ValueError("USA requires --address-table from tools/editions/match_editions.py")
     verified = {}
     for line in table.read_text(encoding="utf-8-sig").splitlines()[1:]:
         if not line.strip():
@@ -221,7 +221,7 @@ def build_eu_huecos(
     part = json.loads((gen_dir / "codegen.partition.json").read_text(encoding="utf-8"))
     starts = sorted(int(k, 16) for k in part["assignments"])
 
-    # Count instructions per generated function (same logic as tools/huecos.py)
+    # Count instructions per generated function (same logic as tools/find_gaps.py)
     re_func = re.compile(r"^DEFINE_REX_FUNC\((?:sub_)?([0-9A-Fa-f]{8})\)")
     sizes: dict[int, int] = {}
     for cpp in sorted(gen_dir.glob("*.cpp")):
@@ -241,9 +241,9 @@ def build_eu_huecos(
                         sizes[cur] = cnt
                         cur = None
 
-    # Map upstream huecos_excluir.txt to EU
+    # Map upstream gaps_exclude.txt to EU
     excluded: set[int] = set(extra_excludes or set())
-    excl_file = repo_root / "tools" / "huecos_excluir.txt"
+    excl_file = repo_root / "tools" / "gaps_exclude.txt"
     if excl_file.is_file():
         for line in excl_file.read_text(encoding="utf-8").splitlines():
             line = line.split("#", 1)[0].strip()
@@ -308,7 +308,7 @@ def apply_share_registers(app_dir: pathlib.Path, share_addrs: set[int]) -> int:
             missing_from_both.append(addr)
 
     if missing_from_both:
-        extra = ["", "# EU chunks detected by lee_antes.py requiring share_registers"]
+        extra = ["", "# EU chunks detected by scan_uninit_reads.py requiring share_registers"]
         for addr in missing_from_both:
             extra.append(f'"0x{addr:08X}" = {{ share_registers = true }}')
             added += 1
@@ -390,7 +390,7 @@ def main() -> int:
         orig = fp.read_text(encoding="utf-8")
         fp.write_text(translate_text(orig, recorded, mapper), encoding="utf-8", newline="\n")
 
-    # Ensure copia_literal.py target addresses are also in tabla.tsv
+    # Ensure literal_guards.py target addresses are also in tabla.tsv
     for es_va in (
         0x82448E80, 0x8259B9B8, 0x8259C150, 0x8259BDC0,
         0x82452690, 0x8258D968, 0x8258DA60,
@@ -435,7 +435,7 @@ def main() -> int:
     if unres_bl or unres_b:
         raise RuntimeError(f"Unresolved direct calls remain: bl={unres_bl[:5]}, b={unres_b[:5]}")
 
-    # 8. Build enganchadas.txt from translated worktree app/src + toml files and run llamadas_directas.py
+    # 8. Build enganchadas.txt from translated worktree app/src + toml files and run rewrite_direct_calls.py
     eng = set()
     for target_p in [app_dir / "src", app_dir / "overrides.toml", app_dir / "huecos.toml", app_dir / "nfsmw_manifest.toml", app_dir / "CMakeLists.txt"]:
         files = [target_p] if target_p.is_file() else [f for f in target_p.rglob("*") if f.is_file() and f.suffix in (".cpp", ".h", ".c", ".inl")]
@@ -446,20 +446,20 @@ def main() -> int:
     eng_path = app_dir / "enganchadas.txt"
     eng_path.write_text("\n".join(sorted(eng)) + "\n", encoding="utf-8")
 
-    print("[prepare_eu] Running llamadas_directas.py...")
+    print("[prepare_eu] Running rewrite_direct_calls.py...")
     out_ld = run_cmd([
         sys.executable, "-B", "-X", "utf8",
-        str(repo / "tools" / "llamadas_directas.py"),
+        str(repo / "tools" / "rewrite_direct_calls.py"),
         "--gen", str(app_dir / "generated" / "default"),
         "--enganchadas", str(eng_path),
     ], cwd=worktree)
     print(" ", out_ld.strip())
 
-    # 9. Run copia_literal.py (self-verifies all 5 native-guard copies & 14 callees!)
-    print("[prepare_eu] Running copia_literal.py (self-verifying EU native guards)...")
+    # 9. Run literal_guards.py (self-verifies all 5 native-guard copies & 14 callees!)
+    print("[prepare_eu] Running literal_guards.py (self-verifying EU native guards)...")
     out_cl = run_cmd([
         sys.executable, "-B", "-X", "utf8",
-        str(repo / "tools" / "copia_literal.py"),
+        str(repo / "tools" / "literal_guards.py"),
         str(app_dir / "generated" / "default"),
         str(app_dir / "src" / "copias_literales"),
         "--tabla", str(app_dir / "tabla.tsv"),

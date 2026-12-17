@@ -1004,7 +1004,7 @@ REX_HOOK_RAW(sub_8259C038) {  // vertex shader
  *   - Any other call: also bumps the destination's versions, but is counted separately and the ring turns
  *     off the shortcut.
  * Careful: the two calls in the generated code must go to sub_825A2FB8 and not to __imp__sub_825A2FB8
- * (nfsmw_recomp.58.cpp and nfsmw_recomp.124.cpp, changed by a patch; tools/llamadas_directas.py already
+ * (nfsmw_recomp.58.cpp and nfsmw_recomp.124.cpp, changed by a patch; tools/rewrite_direct_calls.py already
  * handles them because this address appears here). If the one from sub_825A3AF0 went to __imp__, this
  * hook would not see the in-place patches and the ring's guard would stay in the observing phase (or
  * switch off with DIFERENCIA).

@@ -1091,7 +1091,7 @@ REX_EXTERN(__imp__sub_826992F0);
 //     no caller reads it (all 24 call sites checked), but two tail jumps to this function
 //     (8244_8730 and 8244_ED38) pass it on to whoever called them.
 //   - No new hook: the D3D functions are done in here and the game's other calls to them do not
-//     change. Their addresses are split with "_" on purpose: tools/llamadas_directas.py treats any
+//     change. Their addresses are split with "_" on purpose: tools/rewrite_direct_calls.py treats any
 //     82xxxxxx address that appears in the sources as hooked and would stop making them direct calls.
 //   - Not used with nfsmw_d3d_trace on: SetTexture has its trace hook there, which would not see
 //     calls from here (its NotificarVideo does nothing with SetTexture).

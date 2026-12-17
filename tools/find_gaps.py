@@ -25,9 +25,9 @@ stretch between the end of one and the start of the next is a gap with no owner.
 Gaps that contain real code are the candidates for breaking startup.
 
 Usage:
-    python tools\\huecos.py
-    python tools\\huecos.py --min 8
-    python tools\\huecos.py --comprobar 0x8215FEA8 0x826BE258
+    python tools\\find_gaps.py
+    python tools\\find_gaps.py --min 8
+    python tools\\find_gaps.py --comprobar 0x8215FEA8 0x826BE258
 """
 
 
@@ -208,7 +208,7 @@ def main():
 
     os.makedirs(os.path.dirname(args.toml) or ".", exist_ok=True)
     with open(args.toml, "w", encoding="utf-8") as fh:
-        fh.write("# Generado por tools/huecos.py - NO incluir tal cual.\n")
+        fh.write("# Generado por tools/find_gaps.py - NO incluir tal cual.\n")
         fh.write("# Declarar una funcion en un hueco que sea relleno o datos puede\n")
         fh.write("# romper el codegen. Copiar solo las entradas que hagan falta.\n")
         fh.write("[functions]\n")

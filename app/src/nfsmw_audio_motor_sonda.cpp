@@ -27,7 +27,7 @@
 //    at +144, mix weights at +208 and +212, and the AEMS, Ac and Dc gains at +56, +60 and +64.
 //
 // Hooks. All three are only called through pointers: the indirect call table in nfsmw_init.cpp sees the hook
-// even though tools/llamadas_directas.py has put __imp__ on the direct calls (the patch checks this).
+// even though tools/rewrite_direct_calls.py has put __imp__ on the direct calls (the patch checks this).
 //  - sub_8220ABF8, on the audio server thread: per synthesizer it counts buffers, samples, silent buffers, the
 //    peak of the last buffer, the time of the last one and gaps longer than 50 ms. Atomics only; it does not log.
 //  - sub_821F74B0 (dual engine) and sub_821F7118 (single engine), on the thread that updates the car sound:

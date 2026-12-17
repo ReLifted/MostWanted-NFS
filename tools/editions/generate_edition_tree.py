@@ -4,7 +4,7 @@
 # Each different default.xex is a different program and needs its own NRO. Our code (app/src, the codegen
 # toml files and the linker function order) is written against the Spanish PAL executable. This step
 # copies what the build needs and translates every 82xxxxxx address with the table from
-# tools/editions/emparejar.py. app/ is not touched.
+# tools/editions/match_editions.py. app/ is not touched.
 #
 # app_<edition> sits next to app/: the relative paths (../assets, ../tools, the SDK) resolve the same and
 # the build objects keep the same names. That is why PGO finds its .gcda files under the same name.
@@ -13,7 +13,7 @@
 # translated Spanish one: the codegen honors it, and every file comes out with the same functions in the
 # same order.
 #
-# Usage: py tools/editions/crear_arbol.py <edition> <table.tsv> <xex relative to app/> [OLD=NEW ...]
+# Usage: py tools/editions/generate_edition_tree.py <edition> <table.tsv> <xex relative to app/> [OLD=NEW ...]
 #   OLD=NEW: XXH3 fingerprints of shaders that change in that edition (kHuellaBrightPass, kHuellaCielo...).
 import glob
 import json
@@ -27,7 +27,7 @@ APP = os.path.join(RAIZ, 'app')
 PAT = re.compile(r'(?<![0-9A-Fa-f])82[0-9A-Fa-f]{6}(?![0-9A-Fa-f])')
 # headers with SPIR-V or other binary data written in hexadecimal: not addresses
 BINARIOS = ('_spirv.h', '_ps.h', '_vs.h')
-SEGURAS = ('exacta', 'misma direccion', 'constante', 'referencias')  # 'referencias': from datos_por_referencias.py
+SEGURAS = ('exacta', 'misma direccion', 'constante', 'referencias')  # 'referencias': from match_data_refs.py
 
 
 def cargar_tabla(ruta):
@@ -43,7 +43,7 @@ def cargar_tabla(ruta):
 
 
 # Names split in two to be pasted with ## (NFSMW_ESCENARIO_UNIR_(__imp__sub_824F, D7C0)): that way
-# tools/llamadas_directas.py does not count them as hooked. PAT does not see them; without translating them,
+# tools/rewrite_direct_calls.py does not count them as hooked. PAT does not see them; without translating them,
 # the NRO of another edition does not link or, worse, calls another function that in that edition sits
 # exactly at the Spanish address.
 PARTIDA = re.compile(r'(sub_)(82[0-9A-Fa-f]{0,6})(\s*,\s*)([0-9A-Fa-f]{1,6})(?![0-9A-Fa-f])')
@@ -75,7 +75,7 @@ def traducir_texto(texto, mapa, faltan):
 def main():
     edicion, tabla, xex = sys.argv[1:4]
     resto = sys.argv[4:]
-    # --parejas <json>: {"parejas": {PAL: other}} fixes functions that emparejar.py could not place (code
+    # --parejas <json>: {"parejas": {PAL: other}} fixes functions that match_editions.py could not place (code
     # changed around them), and {"nuevas": {other: file}} places unpaired functions where they do not
     # displace the others.
     correcciones = {}
@@ -143,14 +143,14 @@ def main():
         escribir(rel, traducir_texto(texto, seguras, faltan))
 
     # gaps: a function declaration at a doubtful place can split another function; those are removed and
-    # tools/huecos.py will find them after the codegen
+    # tools/find_gaps.py will find them after the codegen
     quitados = []
     lineas = []
     for linea in open(os.path.join(APP, 'huecos.toml'), encoding='utf-8', newline='').read().splitlines(True):
         m = re.match(r'\s*"0x(82[0-9A-Fa-f]{6})"', linea)
         if m and int(m.group(1), 16) not in seguras:
             # {"huecos": {PAL: other}} in --parejas: the equivalent gap in the other edition, found by hand
-            # with tools/huecos.py (same size, right after the equivalent function). It keeps its options.
+            # with tools/find_gaps.py (same size, right after the equivalent function). It keeps its options.
             otra = correcciones.get('huecos', {}).get(m.group(1).upper())
             if otra:
                 lineas.append(linea.replace(m.group(1), otra))
@@ -182,7 +182,7 @@ def main():
     reparto['assignments'] = dict(sorted(sembrado.items()))
     escribir(os.path.join('generated', 'default', 'codegen.partition.json'), json.dumps(reparto, indent=2) + '\n')
 
-    # weak calls, for tools/llamadas_directas.py: the functions that the tested build (app/generated/default)
+    # weak calls, for tools/rewrite_direct_calls.py: the functions that the tested build (app/generated/default)
     # calls through the weak path, translated. That way every call comes out the same as in the Spanish
     # edition, call by call. A list taken from the current sources does not work: they mention new addresses
     # since the last run of the tool.

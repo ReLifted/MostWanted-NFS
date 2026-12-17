@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # Compares another edition's function partition with the Spanish one and proposes corrected pairs: every
 # Spanish function whose seeded pair does not exist is paired, in order, with the most similar nearby new
-# function (whole function, normalized). Usage: comparar_reparto.py <edition> <PAL image> <other image>
+# function (whole function, normalized). Usage: compare_layout.py <edition> <PAL image> <other image>
 import bisect, json, os, sys
 import numpy as np
-from emparejar import BASE, normalizar
+from match_editions import BASE, normalizar
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/'
 ed, img_pal, img_otra = sys.argv[1:4]

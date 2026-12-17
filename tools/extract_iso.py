@@ -6,9 +6,9 @@ NFSMW Recomp - phase 1: extract the Xbox 360 ISO and dump the XEX info.
 No dependencies: only the Python 3.8+ standard library.
 
 Typical usage:
-    python tools/fase1_extraer.py "D:\\dumps\\NFSMW.iso" --listar
-    python tools/fase1_extraer.py "D:\\dumps\\NFSMW.iso" -o assets/game_root
-    python tools/fase1_extraer.py assets/game_root/default.xex --info
+    python tools/extract_iso.py "D:\\dumps\\NFSMW.iso" --listar
+    python tools/extract_iso.py "D:\\dumps\\NFSMW.iso" -o assets/game_root
+    python tools/extract_iso.py assets/game_root/default.xex --info
 
 What it does:
   1. Detects the offset of the game partition (XGD1 / XGD2 / XGD3 / raw).
@@ -365,7 +365,7 @@ def buscar_iso():
             "No se indico ningun archivo y no hay ningun .iso en:\n"
             "  %s\n"
             "Pasa la ruta como argumento:\n"
-            "  python tools/fase1_extraer.py \"D:/ruta/al/juego.iso\" --listar" % raiz)
+            "  python tools/extract_iso.py \"D:/ruta/al/juego.iso\" --listar" % raiz)
 
     if len(candidatos) > 1:
         msg = "Hay varios .iso; indica cual quieres:\n"

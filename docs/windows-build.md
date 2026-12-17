@@ -7,9 +7,13 @@ The build runs in two stages, always inside a private directory **outside Git**:
 
 Generated code and compiled binaries contain code derived from your disc and **must never be committed to Git or redistributed**.
 
-## Quick 1-click setup (recommended)
+## Quick PowerShell setup (recommended)
 
-If you downloaded a source release ZIP (or cloned the repository), double-click **`Build-ReLifted.bat`** in the root folder.
+If you downloaded a source release ZIP (or cloned the repository), run the setup assistant in PowerShell from the root folder:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1
+```
 
 The assistant (`tools/relifted/setup_and_build.ps1`) will:
 1. Check for **Git**, **Python 3.10+**, **LLVM/Clang 20+**, **Visual Studio C++ Build Tools**, **CMake**, and **Ninja** — and offer/install missing ones automatically via `winget`.
@@ -17,7 +21,7 @@ The assistant (`tools/relifted/setup_and_build.ps1`) will:
 3. Cache the open-source ReXGlue SDK v0.10.0 third-party libraries in `%LOCALAPPDATA%\ReLifted\MostWanted-local` (outside the repository).
 4. Build `Most Wanted ReLifted.exe` and `data\` (`nfsmw.exe`, `nfsmw_<edition>.dll`, `rexruntime.dll`, `rexgpu-xenos.dll`) and offer to launch the game immediately.
 
-Optional command-line flags for `Build-ReLifted.bat` / `tools/relifted/setup_and_build.ps1`:
+Optional command-line flags for `tools/relifted/setup_and_build.ps1`:
 - `-Source "<path to .iso or folder>"` — skip the file picker
 - `-Workspace "<private folder>"` — store the build outside `%LOCALAPPDATA%`
 - `-NoAutoInstall` — fail instead of invoking `winget` when a tool is missing
@@ -74,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/build_eu.ps1 
 The script performs these steps:
 1. Assembles a private copy of the SDK with the offline third-party cache (`tools/relifted/prepare_sdk.py`).
 2. Builds the `rexglue.exe` code generator privately if it does not already exist.
-3. Extracts `default.xex` into private temporary space, generates `rexglue.cmake`, translates and verifies PAL Europe addresses, and runs `rexglue codegen`, `tools/llamadas_directas.py`, and `tools/copia_literal.py` (`tools/relifted/prepare_eu_tree.py`).
+3. Extracts `default.xex` into private temporary space, generates `rexglue.cmake`, translates and verifies PAL Europe addresses, and runs `rexglue codegen`, `tools/rewrite_direct_calls.py`, and `tools/literal_guards.py` (`tools/relifted/prepare_eu_tree.py`).
 4. Builds `nfsmw.exe`, `nfsmw_eu.dll`, and `Most Wanted ReLifted.exe` with Clang 20 and Vulkan, and stages the runnable layout under `build/run-pc-eu/` (`Most Wanted ReLifted.exe` next to `data/`).
 
 On first launch, the application automatically generates the local shader library `nfsmw_shaders_eu.nfsp` from your ISO.

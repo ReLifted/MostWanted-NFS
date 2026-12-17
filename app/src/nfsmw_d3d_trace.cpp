@@ -703,7 +703,7 @@ NFSMW_TRACE(82597DA0, nfsmw::d3d_trace::kQueryBufferSpace)
  * IDirect3DQuery9::Issue (8258F810; r3 the query, r4 the flags: 2 = BEGIN, 1 = END). The vegetation
  * filtered in the game (nfsmw_d3d_vegetacion_juego) skips nothing while an occlusion query is open: there
  * the PM4 ring takes the long path. The original is always called and no PPC register is touched. Its
- * calls already go through sub_8258F810: the address appears in the sources, so tools/llamadas_directas.py
+ * calls already go through sub_8258F810: the address appears in the sources, so tools/rewrite_direct_calls.py
  * does not change them.
  */
 REX_EXTERN(__imp__sub_8258F810);

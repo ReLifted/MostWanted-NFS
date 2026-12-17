@@ -2,17 +2,17 @@
 # Translates .data (and .rdata) addresses to another edition by following the instructions that compute
 # them.
 #
-# emparejar.py assumes .data does not move, and for Spanish PAL, USA and English PAL that holds (same
+# match_editions.py assumes .data does not move, and for Spanish PAL, USA and English PAL that holds (same
 # address and same size). In the Japanese edition the section grows by 0x5A0 bytes, so that no longer
 # works. Here, for each address D, the Spanish code is searched for "lis rX,HIGH" + instruction pairs
 # with base rX and immediate LOW (addi, ori, loads and stores) that compute D; they are located in the
-# other edition with the emparejar.py anchors, and the address the same pair computes there is read. The
+# other edition with the match_editions.py anchors, and the address the same pair computes there is read. The
 # majority wins. Without direct references, the offset of the nearest neighbors is used.
 #
-# Usage: datos_por_referencias.py <PAL image> <other image> <addresses...>   (or from stdin, one per line)
+# Usage: match_data_refs.py <PAL image> <other image> <addresses...>   (or from stdin, one per line)
 import bisect, collections, struct, sys
 import numpy as np
-from emparejar import BASE, anclas, huellas, normalizar, secciones
+from match_editions import BASE, anclas, huellas, normalizar, secciones
 
 CARGAS = set(range(32, 56)) | {14}  # addi and the D-form loads/stores
 

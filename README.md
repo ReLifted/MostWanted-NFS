@@ -20,7 +20,7 @@
 [![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-2EA043?style=for-the-badge)](#)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-FFA453?style=for-the-badge)](LICENSE)
 
-[Getting Started](#getting-started) · [Performance](#performance--benchmarks) · [Screenshots](#screenshots) · [Launcher & Controls](#launcher-controls--overlays) · [Editions](#editions-and-experimental-features) · [Building](docs/building.md)
+[Screenshots](#screenshots) · [Performance](#performance--benchmarks) · [Getting Started](#getting-started) · [Launcher & Controls](#launcher-controls--overlays) · [Editions](#editions-and-experimental-features) · [Building](docs/windows-build.md)
 
 </div>
 
@@ -31,26 +31,25 @@
 > [!IMPORTANT]
 > **100% offline & source-only:** ReLifted has no accounts, telemetry, payments, or external services. This repository contains source code only—supply your own compatible Xbox 360 disc image (`.iso`) or extracted folder containing `default.xex`. Keep game data, generated source, shader libraries, binaries, and saves outside Git.
 
-## Key Features
+---
 
-| Feature | Details |
-| --- | --- |
-| **Native Performance** | Ahead-of-time PowerPC-to-C++ recompilation with native Vulkan 1.1 rendering; **Unlimited FPS** enabled by default (250–420 FPS in gameplay, 480–700 FPS in menus on mid-range hardware). |
-| **Modern Display Support** | Auto native resolution, 1080p/1440p/4K rendering, MSAA, fullscreen/borderless/windowed live switching, custom FOV, 21:9 & 32:9 ultrawide driving, and 8 real-time color grading sliders. |
-| **Built-in Launcher (6 Languages)** | Configure graphics, keyboard/gamepad/wheel mappings, audio devices, save profiles, cheats, and diagnostics before launching—in English, Spanish, Portuguese, German, Italian, or French. |
-| **Xbox 360 Achievements** | Dedicated **Achievements** tab in the launcher and in-game **`F7`** overlay with official icons, Blacklist `#15`–`#1` progress tracking, Gamerscore, unlock timestamps, and local offline persistence. |
-| **PC Quality-of-Life** | Toggleable **`F2`** context-aware PC controls overlay (auto-switches between menus and driving), **`F3`** FPS/frame-time HUD (also toggleable in the launcher), and automatic pause + audio mute on `Alt+Tab`. |
-| **Safe & Atomic Saves** | Import, export, and restore save profiles with FNV-1a integrity manifests, automatic previous-save backups, and Safe Mode recovery after display/mod startup failures. |
+## Screenshots
+
+Captured in-game at **1920 × 1080** with native Vulkan 1.1 and uncapped FPS (`F3` performance HUD visible in the top-left corner):
+
+| Free Roam — Overcast (335.3 FPS · 2.98 ms) | Heat x4 Police Pursuit (353.3 FPS · 2.83 ms) |
+| :---: | :---: |
+| ![Free Roam Driving](docs/screenshots/free-roam.jpg) | ![Heat 4 Pursuit](docs/screenshots/pursuit-highway.jpg) |
+
+| Safe House Menu (547.1 FPS · 1.83 ms) |
+| :---: |
+| <img src="docs/screenshots/safehouse-menu.jpg" alt="Safe House Menu at 547.1 FPS" width="640"> |
 
 ---
 
 ## Performance & Benchmarks
 
 Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForce RTX 4060 Ti**, **Xbox 360 PAL Europe (`eu`)**, native Vulkan 1.1 with warm shader cache:
-
-<div align="center">
-  <img src="docs/screenshots/performance-chart.svg" alt="Most Wanted ReLifted Uncapped FPS Performance Chart" width="820">
-</div>
 
 ### Uncapped FPS (Unlimited frame limit — default PC preset, 1920 × 1080)
 
@@ -71,21 +70,24 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 | **1920 × 1080 @ 60 FPS** | **60.0** | 16.67 ms | 18.2 ms (`0` > 40 ms) | 4.70 ms | 1.56 GB | ~2.1 s |
 | **2560 × 1440 @ 60 FPS** | **60.0** | 16.67 ms | 18.2 ms (`0` > 40 ms) | 4.84 ms | 1.59 GB | ~2.2 s |
 
+<div align="center">
+  <img src="docs/screenshots/performance-chart.svg" alt="Most Wanted ReLifted Uncapped FPS Performance Chart" width="820">
+</div>
+
 See [docs/m6-performance-matrix.md](docs/m6-performance-matrix.md) and [docs/relifted-verification.md](docs/relifted-verification.md) for full methodology, frame pacing, and city-entry upload benchmarks.
 
 ---
 
-## Screenshots
+## Key Features
 
-Captured in-game at **1920 × 1080** with native Vulkan 1.1 and uncapped FPS (`F3` performance HUD visible in the top-left corner):
-
-| Free Roam — Overcast (335.3 FPS · 2.98 ms) | Heat x4 Police Pursuit (353.3 FPS · 2.83 ms) |
-| :---: | :---: |
-| ![Free Roam Driving](docs/screenshots/free-roam.jpg) | ![Heat 4 Pursuit](docs/screenshots/pursuit-highway.jpg) |
-
-| Safe House Menu (547.1 FPS · 1.83 ms) |
-| :---: |
-| <img src="docs/screenshots/safehouse-menu.jpg" alt="Safe House Menu at 547.1 FPS" width="640"> |
+| Feature | Details |
+| --- | --- |
+| **Native Performance** | Ahead-of-time PowerPC-to-C++ recompilation with native Vulkan 1.1 rendering; **Unlimited FPS** enabled by default (250–420 FPS in gameplay, 480–700 FPS in menus on mid-range hardware). |
+| **Modern Display Support** | Auto native resolution, 1080p/1440p/4K rendering, MSAA, fullscreen/borderless/windowed live switching, custom FOV, 21:9 & 32:9 ultrawide driving, and 8 real-time color grading sliders. |
+| **Built-in Launcher (6 Languages)** | Configure graphics, keyboard/gamepad/wheel mappings, audio devices, save profiles, cheats, and diagnostics before launching—in English, Spanish, Portuguese, German, Italian, or French. |
+| **Xbox 360 Achievements** | Dedicated **Achievements** tab in the launcher and in-game **`F7`** overlay with official icons, Blacklist `#15`–`#1` progress tracking, Gamerscore, unlock timestamps, and local offline persistence. |
+| **PC Quality-of-Life** | Toggleable **`F2`** context-aware PC controls overlay (auto-switches between menus and driving), **`F3`** FPS/frame-time HUD (also toggleable in the launcher), and automatic pause + audio mute on `Alt+Tab`. |
+| **Safe & Atomic Saves** | Import, export, and restore save profiles with FNV-1a integrity manifests, automatic previous-save backups, and Safe Mode recovery after display/mod startup failures. |
 
 ---
 
@@ -99,7 +101,7 @@ Captured in-game at **1920 × 1080** with native Vulkan 1.1 and uncapped FPS (`F
 
 ### Option 2 — Build from Source
 
-1. Clone this repository and double-click **`Build-ReLifted.bat`** (auto-installs build tools via `winget`), or follow the [Windows build guide](docs/building.md) for a manual/offline build.
+1. Clone this repository and run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1` (auto-installs build tools via `winget`), or follow the [Windows build guide](docs/windows-build.md) for a manual/offline build.
 2. Run `tools/relifted/build_eu.ps1` in PowerShell (PAL Europe is the default build).
 3. Launch **Most Wanted ReLifted.exe** in your private `build/run-pc-eu/` directory (keep the starter next to its `data/` folder).
 4. In **Diagnostics**, click **Verify copy** to check the executable fingerprint, required archives, video files, and available storage.
@@ -164,7 +166,6 @@ python -B -X utf8 tools/relifted/test_m7_public.py
 ```
 
 Additional documentation:
-- [Development Plan](PLAN.md)
 - [Gameplay Coverage Matrix](docs/m5-coverage-matrix.md)
 - [Performance & Compatibility Matrix](docs/m6-performance-matrix.md)
 - [Launcher & Renderer Verification](docs/relifted-verification.md)
@@ -172,6 +173,6 @@ Additional documentation:
 
 ## License and Credits
 
-Most Wanted ReLifted is distributed under the [GNU General Public License v3.0](LICENSE). See [UPSTREAM_PROVENANCE.md](UPSTREAM_PROVENANCE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for inherited code (`ReXGlue SDK`, `Xenia`, `XenosRecomp`, `NFSMW-Recompiled`, `nfsmw-nx`) and library credits.
+Most Wanted ReLifted is distributed under the [GNU General Public License v3.0](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party notices and library licenses.
 
 *Need for Speed and Most Wanted are trademarks of Electronic Arts. Xbox 360 is a trademark of Microsoft. This project is independent and has no affiliation with either company.*

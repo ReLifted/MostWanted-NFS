@@ -49,7 +49,7 @@
 //   The original calls functions with effects that cannot be repeated (releasing a shader can free it, and
 //   SetPixelShader and the states change the device), so it cannot be run twice. The guard compares the
 //   native version with a literal copy of the original (the current generated code as is, without
-//   comments and with its four ways of calling routed through a recorder; tools/copia_literal.py extracts
+//   comments and with its four ways of calling routed through a recorder; tools/literal_guards.py extracts
 //   it from the generated code): both run dry, with the calls replaced by a recorder that logs r0-r13, lr,
 //   f0-f13, v0-v13, FPCR, the last indirect call and a checksum of the written memory, and that then
 //   dirties the volatiles the way a called function would. The areas it writes are snapshotted first (the
@@ -89,7 +89,7 @@ REXCVAR_DEFINE_BOOL(nfsmw_efecto_pasada_nativo, true, "NFSMW",
 REX_EXTERN(__imp__sub_82448E80);  // la original
 REX_EXTERN(sub_8259BDC0);         // SetPixelShader through its hook (nfsmw_d3d_trace.cpp), like the original
 // Releasing the shader (8259_B9B8) and setting it (8259_C150): the originals, called directly, as the
-// generated code calls them. The name is assembled from parts on purpose: tools/llamadas_directas.py treats
+// generated code calls them. The name is assembled from parts on purpose: tools/rewrite_direct_calls.py treats
 // any address that appears whole in app/src as hooked, and its calls from the rest of the game must remain
 // direct (__imp__, inlinable).
 #define NFSMW_PASADA_UNIR_(a, b) a##b
@@ -707,7 +707,7 @@ struct Grabador {
   static void Indirecta(PPCContext& ctx, uint8_t* base, uint32_t destino) { Grabar(ctx, kIndirecta, destino); }
 };
 
-// ==== LITERAL COPY of sub_82448E80 (tools/copia_literal.py): the generated code without comments; the calls
+// ==== LITERAL COPY of sub_82448E80 (tools/literal_guards.py): the generated code without comments; the calls
 // ==== go through the policy. Do not edit by hand: the tool rebuilds it from the current generated code.
 #define NFSMW_PASADA_LLAMAR(c, b, que) Llamadas::Llamar(c, b, que)
 #define NFSMW_PASADA_INDIRECTA(c, b, destino) Llamadas::Indirecta(c, b, destino)

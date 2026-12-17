@@ -13,8 +13,8 @@
 # It does not touch nfsmw_init.cpp or nfsmw_register.cpp: the dispatch table for indirect calls still
 # points to sub_X and sees the hooks. It has to be run again after every codegen.
 #
-# Usage: py tools/llamadas_directas.py [--deshacer] [--gen <generated folder>] [--enganchadas <list>]
-#   --gen and --enganchadas: for the tree of another edition (tools/editions/crear_arbol.py), with the
+# Usage: py tools/rewrite_direct_calls.py [--deshacer] [--gen <generated folder>] [--enganchadas <list>]
+#   --gen and --enganchadas: for the tree of another edition (tools/editions/generate_edition_tree.py), with the
 #   list of hooked addresses of the Spanish edition already translated.
 import os
 import re

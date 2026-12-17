@@ -210,7 +210,7 @@ function Install-WithWinget([string]$Id, [string]$DisplayName, [string[]]$ExtraA
     }
     $winget = Get-Command 'winget' -ErrorAction SilentlyContinue
     if (-not $winget) {
-        throw "$DisplayName is missing and winget is not available. Please install $DisplayName manually (see docs/building.md) and retry."
+        throw "$DisplayName is missing and winget is not available. Please install $DisplayName manually (see docs/windows-build.md) and retry."
     }
     Write-Warn "$DisplayName not found. Installing via winget ($Id)..."
     $wingetArgs = @('install', '-e', '--id', $Id, '--accept-package-agreements', '--accept-source-agreements') + $ExtraArgs
