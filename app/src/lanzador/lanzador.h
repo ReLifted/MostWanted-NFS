@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "logros.h"
 #include "partidas.h"
 
 #include <rex/ui/imgui_dialog.h>
@@ -24,6 +25,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 struct ImFont;
@@ -85,7 +87,19 @@ class Lanzador : public rex::ui::ImGuiDialog {
   void OnDraw(ImGuiIO& io) override;
 
  private:
-  enum Pagina { kInicio, kGraficos, kControles, kAudio, kPartidas, kTrucos, kConfig, kDiagnostico, kAcerca, kNumPaginas };
+  enum Pagina {
+    kInicio,
+    kGraficos,
+    kControles,
+    kAudio,
+    kPartidas,
+    kLogros,
+    kTrucos,
+    kConfig,
+    kDiagnostico,
+    kAcerca,
+    kNumPaginas
+  };
   enum class Estado { kNinguno, kFalta, kInvalida, kIsoLista, kCarpeta };
   // Trabajo en segundo plano antes de jugar.
   enum class Tarea { kNinguna, kShaders };
@@ -98,6 +112,7 @@ class Lanzador : public rex::ui::ImGuiDialog {
   void DibujarControles();
   void DibujarAudio();
   void DibujarPartidas();
+  void DibujarLogros();
   void DibujarTrucos();
   void DibujarConfig();
   void DibujarAcerca();
@@ -154,6 +169,13 @@ class Lanzador : public rex::ui::ImGuiDialog {
   std::vector<partidas::Partida> partidas_;
   std::string mensaje_partidas_;
   int borrar_ = -1;
+
+  // Seccion de logros: datos leidos del default.xex y del progreso local, mas cache de iconos.
+  bool logros_leidos_ = false;
+  std::string logros_clave_;
+  logros::Resumen logros_;
+  int filtro_logros_ = 0;  // 0 = todos, 1 = conseguidos, 2 = pendientes
+  std::unordered_map<uint32_t, std::unique_ptr<rex::ui::ImmediateTexture>> iconos_logros_;
 };
 
 }  // namespace nfsmw::lanzador

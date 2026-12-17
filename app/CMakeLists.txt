@@ -130,6 +130,7 @@ set(NFSMW_SOURCES
     src/lanzador/idioma.cpp
     src/lanzador/iso.cpp
     src/lanzador/lanzador.cpp
+    src/lanzador/logros.cpp
     src/lanzador/partidas.cpp
     src/lanzador/perfiles.cpp
     src/lanzador/sistema.cpp

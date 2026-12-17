@@ -42,7 +42,9 @@
 #include "nfsmw_tactil.h"
 #include "nfsmw_video_nativo.h"  // HANG WATCHDOG - cutscene frames with FFmpeg
 #include "edicion.h"
+#include "lanzador/idioma.h"
 #include "lanzador/lanzador.h"
+#include "lanzador/logros.h"
 #include "lanzador/perfiles.h"
 #include "lanzador/shaders.h"
 #include "lanzador/sistema.h"
@@ -76,12 +78,20 @@ class NfsmwApp : public rex::ReXApp {
 
   // Available hooks, unused:
   //   void OnLoadXexImage(std::string& xex_image) override {}
-  //   void OnPostLoadXexImage() override {}
   //   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {}
   //   void OnShutdown() override {}
   //
   // The three below are used: portable paths, mandatory settings
   // and the fps counter.
+
+  void OnPostLoadXexImage() override {
+    if (runtime() == nullptr || runtime()->kernel_state() == nullptr) return;
+    auto* ks = runtime()->kernel_state();
+    auto lista = ks->loaded_achievements();
+    if (lista.empty()) return;
+    nfsmw::logros::CorregirTextosOficiales(lista, nfsmw::idioma::Actual());
+    ks->SetLoadedAchievements(std::move(lista));
+  }
 
  protected:
   // ==========================================================================

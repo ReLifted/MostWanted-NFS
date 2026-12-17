@@ -283,7 +283,7 @@ void Separador() {
 }
 
 constexpr const char* kTitulos[] = {"nav.inicio", "nav.graficos", "nav.controles", "nav.audio", "nav.partidas",
-                                    "nav.trucos", "nav.config",   "diag",          "nav.acerca"};
+                                    "nav.logros", "nav.trucos",   "nav.config",    "diag",      "nav.acerca"};
 
 std::string Tamano(uint64_t bytes) {
   char buf[32];
@@ -756,6 +756,9 @@ void Lanzador::OnDraw(ImGuiIO& io) {
           break;
         case kPartidas:
           DibujarPartidas();
+          break;
+        case kLogros:
+          DibujarLogros();
           break;
         case kTrucos:
           DibujarTrucos();
@@ -1931,6 +1934,249 @@ void Lanzador::DibujarPartidas() {
     Separador();
     Nota(T("part.nota"));
   }
+}
+
+void Lanzador::DibujarLogros() {
+  const auto copia = CarpetaJuego();
+  const int id_idioma = idioma::Actual();
+  const std::string clave_actual = rex::path_to_utf8(copia) + "|" + std::to_string(id_idioma);
+
+  if (!logros_leidos_ || logros_clave_ != clave_actual) {
+    logros_leidos_ = true;
+    logros_clave_ = clave_actual;
+    iconos_logros_.clear();
+    logros_ = copia.empty() ? logros::Resumen{} : logros::Cargar(copia, id_idioma);
+  }
+
+  Seccion t(T("log.titulo"));
+
+  if (copia.empty()) {
+    TextoColor(kNota, T("log.sin_juego"));
+    Separador();
+    if (Boton(ConId(T("btn.ir_inicio"), "ir_inicio").c_str(), true, ImVec2(S(200), S(40)))) pagina_ = kInicio;
+    return;
+  }
+
+  if (!logros_.leido_ok) {
+    TextoColor(kAviso, T("log.error"));
+    Separador();
+    if (Boton(ConId(T("btn.recargar"), "recargar_log_err").c_str(), false, ImVec2(S(150), S(40))))
+      logros_leidos_ = false;
+    return;
+  }
+
+  const int total = int(logros_.logros.size());
+  if (total == 0) {
+    TextoColor(kNota, T("log.ninguno"));
+    return;
+  }
+
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+
+  // Tarjeta de resumen: contador, Gamerscore, porcentaje y barra de progreso.
+  {
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const float alto = S(86);
+    dl->AddRectFilled(a, ImVec2(a.x + g_interior, a.y + alto), kTarjeta, S(6));
+    dl->AddRect(a, ImVec2(a.x + g_interior, a.y + alto), kBorde, S(6));
+
+    const float pad = S(18);
+    const int pct = (logros_.desbloqueados * 100) / total;
+    const std::string resumen_txt = std::to_string(logros_.desbloqueados) + " / " + std::to_string(total) + " " +
+                                    T("log.desbloqueados") + "  (" + std::to_string(pct) + "%)";
+    const std::string gs_txt =
+        std::to_string(logros_.gamerscore_ganado) + " G / " + std::to_string(logros_.gamerscore_total) + " G";
+
+    Fuente(true, 18.5f);
+    dl->AddText(ImVec2(a.x + pad, a.y + S(16)), kTexto, resumen_txt.c_str());
+    const float gs_w = ImGui::CalcTextSize(gs_txt.c_str()).x;
+    dl->AddText(ImVec2(a.x + g_interior - pad - gs_w, a.y + S(16)), kResalte, gs_txt.c_str());
+    ImGui::PopFont();
+
+    const float barra_x = a.x + pad;
+    const float barra_y = a.y + S(54);
+    const float barra_w = g_interior - pad * 2.0f;
+    const float barra_h = S(10);
+    dl->AddRectFilled(ImVec2(barra_x, barra_y), ImVec2(barra_x + barra_w, barra_y + barra_h), kCampo, S(5));
+    if (logros_.desbloqueados > 0) {
+      const float fill_w = std::max(S(10), barra_w * float(logros_.desbloqueados) / float(total));
+      dl->AddRectFilled(ImVec2(barra_x, barra_y), ImVec2(barra_x + fill_w, barra_y + barra_h), kResalte, S(5));
+    }
+
+    ImGui::Dummy(ImVec2(g_interior, alto));
+    ImGui::Dummy(ImVec2(0, S(6)));
+  }
+
+  // Barra de filtros y acciones rapidas.
+  {
+    const int pendientes = total - logros_.desbloqueados;
+    const std::string f_todos = std::string(T("log.filtro_todos")) + " (" + std::to_string(total) + ")";
+    const std::string f_ok =
+        std::string(T("log.filtro_conseguidos")) + " (" + std::to_string(logros_.desbloqueados) + ")";
+    const std::string f_pend = std::string(T("log.filtro_pendientes")) + " (" + std::to_string(pendientes) + ")";
+    const std::vector<const char*> ops = {f_todos.c_str(), f_ok.c_str(), f_pend.c_str()};
+    const float ancho_botones = S(130) + S(10) + S(200) + S(14);
+    const float ancho_filtro = std::max(S(260), g_interior - ancho_botones);
+    Segmentado("filtro_logros", ops, &filtro_logros_, ancho_filtro);
+    ImGui::SameLine(0, S(14));
+    if (Boton(ConId(T("btn.recargar"), "recargar_logros").c_str(), false, ImVec2(S(130), S(36)))) {
+      logros_leidos_ = false;
+    }
+    ImGui::SameLine(0, S(10));
+    if (Boton(ConId(T("log.carpeta"), "carpeta_logros").c_str(), false, ImVec2(S(200), S(36)))) {
+      const auto dir = logros::CarpetaProgreso();
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      if (!ec) sistema::Abrir(rex::path_to_utf8(dir));
+    }
+    ImGui::Dummy(ImVec2(0, S(6)));
+  }
+
+  auto* inmediato = imgui_drawer() ? imgui_drawer()->immediate_drawer() : nullptr;
+  auto obtener_icono = [&](const logros::Logro& l) -> rex::ui::ImmediateTexture* {
+    if (!inmediato || l.icono_bytes.empty()) return nullptr;
+    const uint32_t clave = l.image_id != 0 ? l.image_id : l.id;
+    auto it = iconos_logros_.find(clave);
+    if (it != iconos_logros_.end()) return it->second.get();
+    int w = 0, h = 0;
+    const auto rgba = rex::ui::DecodeImageRGBA(l.icono_bytes.data(), l.icono_bytes.size(), w, h);
+    std::unique_ptr<rex::ui::ImmediateTexture> tex;
+    if (!rgba.empty() && w > 0 && h > 0) {
+      tex = inmediato->CreateTexture(uint32_t(w), uint32_t(h), rex::ui::ImmediateTextureFilter::kLinear, false,
+                                     rgba.data());
+    }
+    auto* raw = tex.get();
+    iconos_logros_.emplace(clave, std::move(tex));
+    return raw;
+  };
+
+  int mostrados = 0;
+  for (const auto& l : logros_.logros) {
+    if (filtro_logros_ == 1 && !l.desbloqueado) continue;
+    if (filtro_logros_ == 2 && l.desbloqueado) continue;
+    ++mostrados;
+
+    ImGui::PushID(int(l.id));
+    const std::string& desc =
+        l.desbloqueado ? l.descripcion : (!l.descripcion_pendiente.empty() ? l.descripcion_pendiente : l.descripcion);
+    const std::string gs_txt = std::to_string(l.gamerscore) + " G";
+    const char* estado_txt = T(l.desbloqueado ? "log.estado_conseguido" : "log.estado_pendiente");
+    const std::string fecha_txt =
+        (l.desbloqueado && !l.fecha.empty()) ? (std::string(T("log.desbloqueado_el")) + " " + l.fecha) : "";
+
+    const float pad = S(12);
+    const float icono_tam = S(56);
+    const float izq_texto = pad + S(6) + icono_tam + S(14);
+    const float ancho_texto = std::max(S(140), g_interior - izq_texto - pad);
+
+    Fuente(true, 14.5f);
+    const ImVec2 gs_sz = ImGui::CalcTextSize(gs_txt.c_str());
+    const ImVec2 est_sz = ImGui::CalcTextSize(estado_txt);
+    ImGui::PopFont();
+    const float pill_gs_w = gs_sz.x + S(18);
+    const float pill_est_w = est_sz.x + S(18);
+    const float pill_h = std::max(gs_sz.y, est_sz.y) + S(8);
+    const float ancho_badges = pill_gs_w + S(8) + pill_est_w + S(12);
+    const float ancho_titulo = std::max(S(100), ancho_texto - ancho_badges);
+
+    Fuente(true, 16.5f);
+    const float alto_titulo = std::max(pill_h, ImGui::CalcTextSize(l.titulo.c_str(), nullptr, false, ancho_titulo).y);
+    ImGui::PopFont();
+
+    Fuente(false, 14.5f);
+    const float alto_desc =
+        desc.empty() ? 0.0f : ImGui::CalcTextSize(desc.c_str(), nullptr, false, ancho_texto).y;
+    ImGui::PopFont();
+
+    float alto_fecha = 0.0f;
+    if (!fecha_txt.empty()) {
+      Fuente(false, 13.0f);
+      alto_fecha = ImGui::CalcTextSize(fecha_txt.c_str()).y;
+      ImGui::PopFont();
+    }
+
+    const float alto_texto =
+        alto_titulo + (alto_desc > 0.0f ? S(4) + alto_desc : 0.0f) + (alto_fecha > 0.0f ? S(4) + alto_fecha : 0.0f);
+    const float alto = std::max(icono_tam, alto_texto) + pad * 2.0f;
+
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const ImVec2 b(a.x + g_interior, a.y + alto);
+    dl->AddRectFilled(a, b, l.desbloqueado ? kTarjeta : kCampo, S(6));
+    dl->AddRect(a, b, l.desbloqueado ? IM_COL32(99, 229, 198, 110) : kBorde, S(6));
+    // Franja lateral de estado
+    dl->AddRectFilled(a, ImVec2(a.x + S(4), b.y), l.desbloqueado ? kListo : kBordeCampo, S(6),
+                      ImDrawFlags_RoundCornersLeft);
+
+    // Icono del logro
+    const ImVec2 ic_a(a.x + pad + S(6), a.y + (alto - icono_tam) * 0.5f);
+    const ImVec2 ic_b(ic_a.x + icono_tam, ic_a.y + icono_tam);
+    dl->AddRectFilled(ic_a, ic_b, kBarra, S(6));
+    if (auto* tex = obtener_icono(l)) {
+      const ImU32 tinte = l.desbloqueado ? IM_COL32(255, 255, 255, 255) : IM_COL32(150, 160, 175, 115);
+      dl->AddImageRounded(reinterpret_cast<ImTextureID>(tex), ic_a, ic_b, {0, 0}, {1, 1}, tinte, S(6));
+    } else {
+      Fuente(true, 15.0f);
+      const ImVec2 sz = ImGui::CalcTextSize(gs_txt.c_str());
+      dl->AddText(ImVec2(ic_a.x + (icono_tam - sz.x) * 0.5f, ic_a.y + (icono_tam - sz.y) * 0.5f),
+                  l.desbloqueado ? kResalte : kNota, gs_txt.c_str());
+      ImGui::PopFont();
+    }
+    dl->AddRect(ic_a, ic_b, l.desbloqueado ? IM_COL32(255, 164, 83, 140) : kBorde, S(6));
+
+    // Titulo y badges a la derecha
+    const float tx = a.x + izq_texto;
+    float ty = a.y + pad;
+
+    Fuente(true, 16.5f);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(tx, ty + S(2)), l.desbloqueado ? kTexto : kSuave,
+                l.titulo.c_str(), nullptr, ancho_titulo);
+    ImGui::PopFont();
+
+    // Badge de Gamerscore (extremo derecho)
+    const ImVec2 gs_a(b.x - pad - pill_gs_w, ty);
+    const ImVec2 gs_b(b.x - pad, ty + pill_h);
+    dl->AddRectFilled(gs_a, gs_b, l.desbloqueado ? IM_COL32(255, 164, 83, 38) : kBarra, S(4));
+    dl->AddRect(gs_a, gs_b, l.desbloqueado ? IM_COL32(255, 164, 83, 140) : kBorde, S(4));
+    Fuente(true, 14.5f);
+    dl->AddText(ImVec2(gs_a.x + (pill_gs_w - gs_sz.x) * 0.5f, gs_a.y + (pill_h - gs_sz.y) * 0.5f),
+                l.desbloqueado ? kResalte : kNota, gs_txt.c_str());
+
+    // Badge de estado (a la izquierda del Gamerscore)
+    const ImVec2 est_a(gs_a.x - S(8) - pill_est_w, ty);
+    const ImVec2 est_b(gs_a.x - S(8), ty + pill_h);
+    dl->AddRectFilled(est_a, est_b, l.desbloqueado ? IM_COL32(99, 229, 198, 34) : kBarra, S(4));
+    dl->AddRect(est_a, est_b, l.desbloqueado ? IM_COL32(99, 229, 198, 120) : kBorde, S(4));
+    dl->AddText(ImVec2(est_a.x + (pill_est_w - est_sz.x) * 0.5f, est_a.y + (pill_h - est_sz.y) * 0.5f),
+                l.desbloqueado ? kListo : kNota, estado_txt);
+    ImGui::PopFont();
+
+    ty += alto_titulo;
+    if (alto_desc > 0.0f) {
+      ty += S(4);
+      Fuente(false, 14.5f);
+      dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(tx, ty), l.desbloqueado ? kSuave : kNota, desc.c_str(),
+                  nullptr, ancho_texto);
+      ImGui::PopFont();
+      ty += alto_desc;
+    }
+    if (alto_fecha > 0.0f) {
+      ty += S(4);
+      Fuente(false, 13.0f);
+      dl->AddText(ImVec2(tx, ty), kListo, fecha_txt.c_str());
+      ImGui::PopFont();
+    }
+
+    ImGui::Dummy(ImVec2(g_interior, alto));
+    ImGui::Dummy(ImVec2(0, S(6)));
+    ImGui::PopID();
+  }
+
+  if (mostrados == 0) {
+    TextoColor(kNota, T("log.sin_resultados"));
+  }
+
+  Separador();
+  Nota(T("log.nota"));
 }
 
 void Lanzador::DibujarTrucos() {
