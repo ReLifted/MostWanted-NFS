@@ -1189,4 +1189,271 @@ std::span<const BinarySymbol> XexModule::binary_symbols() const {
   return binary_symbols_;
 }
 
+bool XexModule::ExtractTitleXdbf(const void* xex_addr, size_t xex_length, uint32_t* out_title_id,
+                                 std::vector<uint8_t>* out_xdbf) {
+  if (!xex_addr || !out_xdbf || xex_length < sizeof(xex2_header)) {
+    return false;
+  }
+  out_xdbf->clear();
+
+  const auto* base = static_cast<const uint8_t*>(xex_addr);
+  const auto* header = reinterpret_cast<const xex2_header*>(base);
+  const bool is_xex1 = (header->magic == kXEX1Signature);
+  const bool is_xex2 = (header->magic == kXEX2Signature);
+  if (!is_xex1 && !is_xex2) {
+    return false;
+  }
+
+  const uint32_t header_size = header->header_size;
+  const uint32_t security_offset = header->security_offset;
+  if (header_size < sizeof(xex2_header) || header_size > xex_length ||
+      security_offset >= header_size) {
+    return false;
+  }
+
+  // Extract title ID from optional execution info header.
+  xex2_opt_execution_info* exec_info = nullptr;
+  if (!GetOptHeader(header, XEX_HEADER_EXECUTION_INFO, &exec_info) || !exec_info) {
+    return false;
+  }
+  const uint32_t title_id = exec_info->title_id;
+  if (out_title_id) {
+    *out_title_id = title_id;
+  }
+
+  // Locate the XDBF resource section named "{:08X}" (title_id).
+  xex2_opt_resource_info* resource_header = nullptr;
+  if (!GetOptHeader(header, XEX_HEADER_RESOURCE_INFO, &resource_header) || !resource_header ||
+      resource_header->size < 4) {
+    return false;
+  }
+  const std::string target_name = fmt::format("{:08X}", title_id);
+  const uint32_t res_count = (resource_header->size - 4) / sizeof(xex2_resource);
+  uint32_t res_address = 0;
+  uint32_t res_size = 0;
+  bool found_res = false;
+  for (uint32_t i = 0; i < res_count; ++i) {
+    const auto& res = resource_header->resources[i];
+    size_t len = 0;
+    while (len < sizeof(res.name) && res.name[len] != '\0') {
+      ++len;
+    }
+    if (std::string_view(res.name, len) == target_name) {
+      res_address = res.address;
+      res_size = res.size;
+      found_res = true;
+      break;
+    }
+  }
+  if (!found_res || res_size == 0) {
+    return false;
+  }
+
+  // Security info (XEX1 or XEX2).
+  const char* aes_key_ptr = nullptr;
+  uint32_t load_address = 0;
+  uint32_t sec_image_size = 0;
+  uint32_t page_descriptor_count = 0;
+  const xex2_page_descriptor* page_descriptors = nullptr;
+  if (is_xex1) {
+    if (security_offset + sizeof(xex1_security_info) > header_size) {
+      return false;
+    }
+    const auto* sec = reinterpret_cast<const xex1_security_info*>(base + security_offset);
+    aes_key_ptr = sec->aes_key;
+    load_address = sec->load_address;
+    sec_image_size = sec->image_size;
+    page_descriptor_count = sec->page_descriptor_count;
+    page_descriptors = sec->page_descriptors;
+  } else {
+    if (security_offset + sizeof(xex2_security_info) > header_size) {
+      return false;
+    }
+    const auto* sec = reinterpret_cast<const xex2_security_info*>(base + security_offset);
+    aes_key_ptr = sec->aes_key;
+    load_address = sec->load_address;
+    sec_image_size = sec->image_size;
+    page_descriptor_count = sec->page_descriptor_count;
+    page_descriptors = sec->page_descriptors;
+  }
+
+  uint32_t base_address = load_address;
+  rex::be<uint32_t>* base_addr_opt = nullptr;
+  if (GetOptHeader(header, XEX_HEADER_IMAGE_BASE_ADDRESS, &base_addr_opt) && base_addr_opt) {
+    base_address = *base_addr_opt;
+  }
+  if (res_address < base_address) {
+    return false;
+  }
+  const size_t res_offset = static_cast<size_t>(res_address - base_address);
+
+  xex2_opt_file_format_info* file_info = nullptr;
+  if (!GetOptHeader(header, XEX_HEADER_FILE_FORMAT_INFO, &file_info) || !file_info) {
+    return false;
+  }
+
+  const uint32_t page_size =
+      (base_address >= 0x80000000u && base_address < 0x90000000u) ? (64u * 1024u) : 4096u;
+  uint64_t total_size_u64 = 0;
+  for (uint32_t i = 0; i < page_descriptor_count; ++i) {
+    xex2_page_descriptor desc;
+    desc.value = rex::byte_swap(page_descriptors[i].value);
+    total_size_u64 += static_cast<uint64_t>(desc.page_count) * page_size;
+  }
+  if (total_size_u64 == 0) {
+    total_size_u64 = sec_image_size;
+  }
+  if (total_size_u64 == 0 || total_size_u64 > (512ull * 1024ull * 1024ull)) {
+    return false;
+  }
+  const size_t total_size = static_cast<size_t>(total_size_u64);
+  if (res_offset > total_size || res_size > total_size - res_offset) {
+    return false;
+  }
+
+  const uint8_t* exe_buffer = base + header_size;
+  const size_t exe_length = xex_length - header_size;
+
+  auto try_decode = [&](bool use_dev_key, std::vector<uint8_t>& image) -> bool {
+    uint8_t session_key[16] = {};
+    aes_decrypt_buffer(use_dev_key ? xe_xex2_devkit_key : xe_xex2_retail_key,
+                       reinterpret_cast<const uint8_t*>(aes_key_ptr), 16, session_key, 16);
+
+    switch (file_info->compression_type) {
+      case XEX_COMPRESSION_NONE: {
+        image.assign(std::max(total_size, exe_length), 0);
+        if (file_info->encryption_type == XEX_ENCRYPTION_NONE) {
+          std::memcpy(image.data(), exe_buffer, exe_length);
+        } else if (file_info->encryption_type == XEX_ENCRYPTION_NORMAL) {
+          aes_decrypt_buffer(session_key, exe_buffer, exe_length, image.data(), image.size());
+        } else {
+          return false;
+        }
+        break;
+      }
+      case XEX_COMPRESSION_BASIC: {
+        image.assign(total_size, 0);
+        const auto& comp_info = file_info->compression_info.basic;
+        const uint32_t block_count = (file_info->info_size >= 8) ? (file_info->info_size - 8) / 8 : 0;
+        const uint8_t* p = exe_buffer;
+        const uint8_t* const p_end = exe_buffer + exe_length;
+        uint8_t* d = image.data();
+        uint8_t* const d_end = image.data() + image.size();
+
+        uint32_t rk[4 * (MAXNR + 1)];
+        uint8_t ivec[16] = {};
+        const int32_t Nr = rijndaelKeySetupDec(rk, session_key, 128);
+
+        for (uint32_t n = 0; n < block_count; ++n) {
+          const uint32_t data_size = comp_info.blocks[n].data_size;
+          const uint32_t zero_size = comp_info.blocks[n].zero_size;
+          if (data_size > static_cast<size_t>(p_end - p) ||
+              data_size > static_cast<size_t>(d_end - d)) {
+            return false;
+          }
+          if (file_info->encryption_type == XEX_ENCRYPTION_NONE) {
+            std::memcpy(d, p, data_size);
+          } else if (file_info->encryption_type == XEX_ENCRYPTION_NORMAL) {
+            const uint8_t* ct = p;
+            uint8_t* pt = d;
+            for (size_t m = 0; m + 16 <= data_size; m += 16, ct += 16, pt += 16) {
+              rijndaelDecrypt(rk, Nr, ct, pt);
+              for (size_t i = 0; i < 16; ++i) {
+                pt[i] ^= ivec[i];
+                ivec[i] = ct[i];
+              }
+            }
+          } else {
+            return false;
+          }
+          p += data_size;
+          if (static_cast<size_t>(data_size) + zero_size > static_cast<size_t>(d_end - d)) {
+            d = d_end;
+          } else {
+            d += data_size + zero_size;
+          }
+        }
+        break;
+      }
+      case XEX_COMPRESSION_NORMAL: {
+        std::vector<uint8_t> decrypted;
+        const uint8_t* input = exe_buffer;
+        if (file_info->encryption_type == XEX_ENCRYPTION_NORMAL) {
+          decrypted.resize(exe_length);
+          aes_decrypt_buffer(session_key, exe_buffer, exe_length, decrypted.data(), exe_length);
+          input = decrypted.data();
+        } else if (file_info->encryption_type != XEX_ENCRYPTION_NONE) {
+          return false;
+        }
+
+        const auto& comp_info = file_info->compression_info;
+        const xex2_compressed_block_info* cur_block = &comp_info.normal.first_block;
+        std::vector<uint8_t> compressed;
+        compressed.reserve(exe_length);
+
+        const uint8_t* p = input;
+        const uint8_t* const input_end = input + exe_length;
+        sha1::SHA1 s;
+        uint8_t digest[0x14];
+
+        while (cur_block->block_size) {
+          const uint32_t bsize = cur_block->block_size;
+          if (bsize < 24 || bsize > static_cast<size_t>(input_end - p)) {
+            return false;
+          }
+          const uint8_t* pnext = p + bsize;
+          const auto* next_block = reinterpret_cast<const xex2_compressed_block_info*>(p);
+
+          s.reset();
+          s.processBytes(p, bsize);
+          s.finalize(digest);
+          if (std::memcmp(digest, cur_block->block_hash, 0x14) != 0) {
+            return false;
+          }
+
+          p += 24;
+          while (p + 2 <= pnext) {
+            const size_t chunk_size = (static_cast<size_t>(p[0]) << 8) | p[1];
+            p += 2;
+            if (!chunk_size) {
+              break;
+            }
+            if (chunk_size > static_cast<size_t>(pnext - p)) {
+              return false;
+            }
+            compressed.insert(compressed.end(), p, p + chunk_size);
+            p += chunk_size;
+          }
+
+          p = pnext;
+          cur_block = next_block;
+        }
+
+        image.assign(total_size, 0);
+        if (lzx_decompress(compressed.data(), compressed.size(), image.data(), image.size(),
+                           comp_info.normal.window_size, nullptr, 0) != 0) {
+          return false;
+        }
+        break;
+      }
+      default:
+        return false;
+    }
+
+    if (image.size() < 4 || image[0] != 'M' || image[1] != 'Z') {
+      return false;
+    }
+    return res_offset + res_size <= image.size();
+  };
+
+  std::vector<uint8_t> image;
+  if (!try_decode(false, image) && !try_decode(true, image)) {
+    return false;
+  }
+
+  out_xdbf->assign(image.begin() + static_cast<std::ptrdiff_t>(res_offset),
+                   image.begin() + static_cast<std::ptrdiff_t>(res_offset + res_size));
+  return true;
+}
+
 }  // namespace rex::runtime

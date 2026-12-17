@@ -163,6 +163,11 @@ class XexModule : public Module {
   bool LoadContinue();
   bool Unload();
 
+  // Extracts the embedded XDBF resource matching the title ID directly from raw
+  // XEX1/XEX2 bytes without requiring an active Runtime or guest Memory.
+  static bool ExtractTitleXdbf(const void* xex_addr, size_t xex_length, uint32_t* out_title_id,
+                               std::vector<uint8_t>* out_xdbf);
+
   bool ContainsAddress(uint32_t address) override;
 
   const std::string& name() const override { return name_; }

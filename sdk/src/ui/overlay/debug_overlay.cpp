@@ -10,6 +10,7 @@
  *              See LICENSE file in the project root for full license text.
  */
 #include <rex/ui/overlay/debug_overlay.h>
+#include <rex/cvar.h>
 #include <rex/platform.h>
 #include <rex/version.h>
 #include <imgui.h>
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <string>
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
 #include <rex/perf/counter.h>
 #include <cinttypes>
@@ -150,7 +152,9 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
   // It only shows data: no navigation and no focus when it appears. On Switch
   // the menus are driven with the game controller, and opening this overlay
   // (L+R+Up) must not take the controller away while driving.
-  if (ImGui::Begin("Performance##overlay", nullptr,
+  const std::string key = rex::cvar::GetFlagByName("bind_debug_overlay");
+  const std::string title = "Performance  [" + (key.empty() ? std::string("F3") : key) + "]###overlay";
+  if (ImGui::Begin(title.c_str(), nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNavInputs |
                        ImGuiWindowFlags_NoFocusOnAppearing)) {
 #if REX_PLATFORM_SWITCH
