@@ -8,6 +8,19 @@ Repeatable measurements (3 consecutive runs per configuration) on **Windows 10 x
 - **GPU:** NVIDIA GeForce RTX 4060 Ti (native Vulkan 1.1)
 - **Reproducible script:** [bench_m6_performance.ps1](../tools/relifted/bench_m6_performance.ps1)
 
+## Uncapped FPS results (Unlimited frame limit, default PC preset, 1920×1080)
+
+Measured on the same reference hardware (AMD Ryzen 7 5800X + NVIDIA GeForce RTX 4060 Ti, native Vulkan 1.1, warm shader cache):
+
+| Scenario | Min FPS | Average FPS | Peak FPS | Avg. frame time | Speedup vs. Xbox 360 (30 FPS) |
+|---|---:|---:|---:|---:|---:|
+| **Menus / Safe House** | 480 FPS | **580 FPS** | 700 FPS | ~1.7 ms | **19.3x** |
+| **Low-density areas (free roam)** | 300 FPS | **340 FPS** | 420 FPS | ~2.9 ms | **11.3x** |
+| **High-speed driving** | 250 FPS | **330 FPS** | 380 FPS | ~3.0 ms | **11.0x** |
+| **Free-roam driving (rain)** | — | **~300 FPS** | — | ~3.3 ms | **10.0x** |
+| **High-density areas** | 260 FPS | **290 FPS** | 350 FPS | ~3.4 ms | **9.7x** |
+| **Active race (with AI opponents)** | — | **~250 FPS** | — | ~4.0 ms | **8.3x** |
+
 ## Baseline results (3 runs per mode, warm shader cache)
 
 | Configuration | Valid runs | Median FPS | Median frame time | Frame time (P95 / P99)* | Worst steady city frame | Median / P95 GPU | CPU draw + Present | Max peak RAM | Shaders translated in city | Fatal errors |
