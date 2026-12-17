@@ -5,7 +5,9 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include "installer_version.h"
 #include <string>
+#include "../../../app/stub/relifted.h"
 #include <vector>
 
 #pragma comment(lib, "shell32.lib")
@@ -73,14 +75,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   size_t slash = self.find_last_of(L"\\/");
   std::wstring installDir = (slash != std::wstring::npos) ? self.substr(0, slash) : L".";
 
+  relifted::UnregisterGame(installDir);
+
   // Remove only installed application binaries and docs; never touch saves, settings, mods, or shader caches.
   const std::vector<std::wstring> files = {
       L"Most Wanted ReLifted.exe",
+      L"relifted.game.json",
+      L"data\\logo-mw.png",
+      L"data\\nfsmw.ico",
+      L"data\\ReLiftedLauncherSetup.exe",
       L"LICENSE",
       L"THIRD_PARTY_NOTICES.md",
       L"README.md",
       L"data\\nfsmw.exe",
-      L"data\\nfsmw_eu.dll",
+      L"data\\nfsmw_" RELIFTED_MODULE_FAMILY L".dll",
       L"data\\rexruntime.dll",
       L"data\\rexgpu-xenos.dll",
       L"data\\concrt140.dll",

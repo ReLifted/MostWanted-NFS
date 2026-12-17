@@ -4,8 +4,35 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <tlhelp32.h>
 
 #include <string>
+#include "relifted.h"
+
+// Legacy library entries can request the original launcher through this starter
+// without arguments. In that case continue to the native host instead of looping.
+static bool FromLibrary() {
+  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W entry{};
+  entry.dwSize = sizeof(entry);
+  DWORD parent = 0;
+  for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry)) {
+    if (entry.th32ProcessID == GetCurrentProcessId()) {
+      parent = entry.th32ParentProcessID;
+      break;
+    }
+  }
+  bool fromLibrary = false;
+  for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry)) {
+    if (entry.th32ProcessID == parent) {
+      fromLibrary = _wcsicmp(entry.szExeFile, L"ReLiftedLauncher.exe") == 0;
+      break;
+    }
+  }
+  CloseHandle(snapshot);
+  return fromLibrary;
+}
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   std::wstring self(MAX_PATH, L'\0');
@@ -29,6 +56,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     args = p;
   }
+  if (args.find_first_not_of(L" \t") == std::wstring::npos && !FromLibrary() && relifted::Open(folder)) return 0;
   std::wstring command = L"\"" + game + L"\"" + args;
 
   STARTUPINFOW si{};

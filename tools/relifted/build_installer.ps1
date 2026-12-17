@@ -13,7 +13,7 @@ param(
     [string]$OutputDir = '',
     [string]$ConfigPath = 'D:\ReLifted\MostWanted-local\config.local.json',
     [string]$Version = '0.1.0',
-    [string]$Edition = 'eu'
+    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,6 +119,7 @@ $verHeader = Join-Path $workDir 'installer_version.h'
 #pragma once
 #define RELIFTED_VER_CSV $verCsv
 #define RELIFTED_VER_STR "$Version"
+#define RELIFTED_MODULE_FAMILY L"$family"
 "@ | Set-Content -LiteralPath $verHeader -Encoding ASCII
 
 # Copy icon and manifest into workDir so RC finds them locally
@@ -176,6 +177,9 @@ foreach ($f in (Get-ChildItem -LiteralPath $stageData -File)) {
 if (-not (Test-Path -LiteralPath (Join-Path $portableData "nfsmw_${family}.dll"))) {
     throw "Portable staging missing data\nfsmw_${family}.dll"
 }
+. (Join-Path $PSScriptRoot 'launcher_package.ps1')
+Add-MostWantedLauncher -RepoRoot $RepoRoot -Destination $stageDir -Version $Version -Edition $Edition -Installer
+Add-MostWantedLauncher -RepoRoot $RepoRoot -Destination $portableStage -Version $Version -Edition $Edition
 $portableZipName = "MostWanted-ReLifted-$Version-Windows-x64.zip"
 $portableZipPath = Join-Path $OutputDir $portableZipName
 if (Test-Path -LiteralPath $portableZipPath) { Remove-Item -LiteralPath $portableZipPath -Force }

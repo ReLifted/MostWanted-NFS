@@ -175,6 +175,12 @@ foreach ($file in 'nfsmw.exe',"nfsmw_${family}.dll",'rexgpu-xenos.dll','rexrunti
 }
 $starter = 'Most Wanted ReLifted.exe'
 Copy-Item -LiteralPath (Join-Path $buildDir $starter) -Destination $runtimeDir -Force
+. (Join-Path $PSScriptRoot 'launcher_package.ps1')
+try {
+    Add-MostWantedLauncher -RepoRoot $repo -Destination $runtimeDir -Version '0.1.0' -Edition $Edition
+} catch {
+    Write-Warning "$_ The original Most Wanted launcher remains available."
+}
 Write-Output "Start ReLifted with $(Join-Path $runtimeDir $starter)"
 Write-Output "=== Built $Edition artifacts in $buildDir ==="
 Get-ChildItem -LiteralPath $buildDir -File |

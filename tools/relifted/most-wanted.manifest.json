@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "gameId": "nfs-most-wanted-2005",
+  "editionId": "pal-eu",
+  "displayName": "Need for Speed: Most Wanted",
+  "subtitle": "Xbox 360 Native Recompilation",
+  "originalPlatform": "Xbox 360",
+  "packageVersion": "0.1.0",
+  "adapterId": "nfs-most-wanted",
+  "accentColor": "#F59E0B",
+  "artwork": {
+    "logo": "data/logo-mw.png",
+    "background": "data/portada.png",
+    "icon": "data/nfsmw.ico"
+  },
+  "targets": [
+    {
+      "id": "main",
+      "displayName": "Most Wanted ReLifted",
+      "executable": "data/nfsmw.exe",
+      "workingDirectory": "data",
+      "arguments": [
+        "--nfsmw_lanzador_omitir=true"
+      ],
+      "originalLauncherExecutable": "data/nfsmw.exe",
+      "originalLauncherArguments": [
+        "--nfsmw_lanzador=true"
+      ]
+    }
+  ],
+  "configFiles": [
+    {
+      "id": "nfsmw",
+      "format": "toml",
+      "path": "data/nfsmw.toml",
+      "fallbackPath": "nfsmw.toml"
+    }
+  ]
+}

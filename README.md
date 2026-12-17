@@ -29,7 +29,7 @@
 **Most Wanted ReLifted** translates the original Xbox 360 PowerPC executable from your own copy of *Need for Speed: Most Wanted (2005)* into native x64 C++ ahead of time—**not an emulator**. It runs natively on Windows 10 and 11 with a custom Vulkan 1.1 renderer, SDL3 input/audio, FFmpeg WMV3 video decoding, and an integrated multi-language launcher.
 
 > [!IMPORTANT]
-> **100% offline & source-only:** ReLifted has no accounts, telemetry, payments, or external services. This repository contains source code only—supply your own compatible Xbox 360 disc image (`.iso`) or extracted folder containing `default.xex`. Keep game data, generated source, shader libraries, binaries, and saves outside Git.
+> **Offline gameplay:** Once setup is complete, the game runs locally without an account. Online catalog downloads are optional. This repository contains source code only—supply your own compatible Xbox 360 disc image (`.iso`) or extracted folder containing `default.xex`. Keep game data, generated source, shader libraries, binaries, and saves outside Git.
 
 ---
 
@@ -84,7 +84,8 @@ See [docs/m6-performance-matrix.md](docs/m6-performance-matrix.md) and [docs/rel
 | --- | --- |
 | **Native Performance** | Ahead-of-time PowerPC-to-C++ recompilation with native Vulkan 1.1 rendering; **Unlimited FPS** enabled by default (250–420 FPS in gameplay, 480–700 FPS in menus on mid-range hardware). |
 | **Modern Display Support** | Auto native resolution, 1080p/1440p/4K rendering, MSAA, fullscreen/borderless/windowed live switching, custom FOV, 21:9 & 32:9 ultrawide driving, and 8 real-time color grading sliders. |
-| **Built-in Launcher (6 Languages)** | Configure graphics, keyboard/gamepad/wheel mappings, audio devices, save profiles, cheats, and diagnostics before launching—in English, Spanish, Portuguese, German, Italian, or French. |
+| **Shared ReLifted Launcher** | Open Most Wanted from the same library as other ReLifted games, configure display settings, select a save slot and manage artwork. |
+| **Original game launcher (6 languages)** | Configure graphics, keyboard/gamepad/wheel mappings, audio devices, save profiles, cheats, and diagnostics before launching—in English, Spanish, Portuguese, German, Italian, or French. |
 | **Xbox 360 Achievements** | Dedicated **Achievements** tab in the launcher and in-game **`F7`** overlay with official icons, Blacklist `#15`–`#1` progress tracking, Gamerscore, unlock timestamps, and local offline persistence. |
 | **PC Quality-of-Life** | Toggleable **`F2`** context-aware PC controls overlay (auto-switches between menus and driving), **`F3`** FPS/frame-time HUD (also toggleable in the launcher), and automatic pause + audio mute on `Alt+Tab`. |
 | **Safe & Atomic Saves** | Import, export, and restore save profiles with FNV-1a integrity manifests, automatic previous-save backups, and Safe Mode recovery after display/mod startup failures. |
@@ -93,26 +94,36 @@ See [docs/m6-performance-matrix.md](docs/m6-performance-matrix.md) and [docs/rel
 
 ## Getting Started
 
-### Option 1 — Windows Portable Build *(Recommended · No Build Required)*
+### Windows installer
 
-1. Download **`MostWanted-ReLifted-0.1.0-Windows-x64.zip`** from [Releases](https://github.com/ReLifted/MostWanted-recomp/releases/latest).
-2. Extract anywhere—keep **`Most Wanted ReLifted.exe`** next to its `data\` folder (no installer, admin rights, or compiler required).
-3. Launch **`Most Wanted ReLifted.exe`**, select your own Xbox 360 PAL Europe `.iso` (or extracted folder containing `default.xex`), and click **Play**. ReLifted reads the disc image directly and builds the local shader library on first launch.
+1. Download the Windows x64 setup package from [Releases](https://github.com/ReLifted/MostWanted-recomp/releases/latest). Setup registers the game with [ReLifted Launcher](https://github.com/ReLifted/Launcher) and reuses an existing installation. If .NET 10 Desktop Runtime x64 is missing, setup downloads it from Microsoft and requests permission to install it.
+2. Open **Most Wanted ReLifted.exe** or its shortcut. The shared library selects Most Wanted, including when another game already opened the launcher.
+3. Choose **Set up**. In the original game launcher, select your compatible Xbox 360 ISO or a folder containing `default.xex`. Start the game to prepare the shader library. Later launches can use **Play** directly.
 
-### Option 2 — Build from Source
+### Portable Windows build
+
+Extract the complete ZIP and keep `Most Wanted ReLifted.exe`, `relifted.game.json` and `data\` together. Open the game executable. It uses the shared launcher when installed and the portable copy otherwise. The portable launcher requires .NET 10 Desktop Runtime x64.
+
+### Build from source
 
 1. Clone this repository and run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1` (auto-installs build tools via `winget`), or follow the [Windows build guide](docs/windows-build.md) for a manual/offline build.
 2. Run `tools/relifted/build_eu.ps1` in PowerShell (PAL Europe is the default build).
 3. Launch **Most Wanted ReLifted.exe** in your private `build/run-pc-eu/` directory (keep the starter next to its `data/` folder).
 4. In **Diagnostics**, click **Verify copy** to check the executable fingerprint, required archives, video files, and available storage.
 
-The launcher defaults to English and supports **Spanish, Portuguese, German, Italian, French**, and the Windows system language under **Settings**.
+For packaging, set `RELIFTED_LAUNCHER_DIR` to a directory containing `ReLiftedLauncher.exe` and `ReLifted-Launcher-0.1.2-win-x64-Setup.exe` from the [v0.1.2 release](https://github.com/ReLifted/Launcher/releases/tag/v0.1.2). The build scripts also recognize a sibling launcher checkout with published artifacts. The installer build checks both SHA-256 hashes and produces the setup package and portable ZIP. A source build can still use the original game launcher if the portable executable is unavailable.
+
+The original game launcher defaults to English and supports **Spanish, Portuguese, German, Italian, French**, and the Windows system language under **Settings**.
 
 ---
 
 ## Launcher, Controls & Overlays
 
-The launcher features a horizontal navigation bar, built-in vector art (replaceable with an optional `data/portada.png`), and full keyboard/gamepad navigation (mouse, controller bumpers `LB`/`RB`, or `Ctrl + Page Up / Page Down`).
+The shared library exposes resolution, aspect ratio, frame limit, FOV, graphics and save slots. The default profile uses the game's regular save location. Separate slots pass their own `--user_data_root` to the game. Uninstalling unregisters Most Wanted and keeps saves and the shared library.
+
+Use **Open original launcher** for copy selection, shader preparation, wheel mapping, achievements and diagnostics. You can also run `"Most Wanted ReLifted.exe" --nfsmw_lanzador=true` directly.
+
+The original launcher features a horizontal navigation bar, built-in vector art (replaceable with an optional `data/portada.png`), and full keyboard/gamepad navigation (mouse, controller bumpers `LB`/`RB`, or `Ctrl + Page Up / Page Down`).
 
 ### Default Keyboard & In-Game Shortcuts
 
