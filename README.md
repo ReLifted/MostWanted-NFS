@@ -92,6 +92,13 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 
 ## Getting Started
 
+### Windows x64 downloads
+
+- [Download the v0.1.1 installer](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.1.1/MostWanted-ReLifted-0.1.1-Setup.exe) to install Most Wanted and register it with the shared ReLifted Launcher.
+- [Download the v0.1.1 portable ZIP](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.1.1/MostWanted-ReLifted-0.1.1-Windows-x64.zip), extract the full archive and open **Most Wanted ReLifted.exe**. The portable launcher requires .NET 10 Desktop Runtime x64.
+
+In either package, choose **Set up** to select your compatible Xbox 360 copy. PAL Europe is the verified edition. SHA-256 checksums are available on the [v0.1.1 release page](https://github.com/ReLifted/MostWanted-NFS/releases/tag/v0.1.1).
+
 ### Build from source on Windows
 
 1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.1.1 release includes the source, build tools and a SHA-256 checksum.
