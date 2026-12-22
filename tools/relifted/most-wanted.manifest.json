@@ -19,13 +19,7 @@
       "displayName": "Most Wanted ReLifted",
       "executable": "data/nfsmw.exe",
       "workingDirectory": "data",
-      "arguments": [
-        "--nfsmw_lanzador_omitir=true"
-      ],
-      "originalLauncherExecutable": "data/nfsmw.exe",
-      "originalLauncherArguments": [
-        "--nfsmw_lanzador=true"
-      ]
+      "arguments": []
     }
   ],
   "configFiles": [

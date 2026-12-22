@@ -124,16 +124,13 @@ set(NFSMW_SOURCES
     src/nfsmw_ajustes_graficos.cpp
     # Profile dump of the instrumented build for PGO (NFSMW_PGO=generar; empty otherwise).
     src/nfsmw_pgo.cpp
-    # Lanzador dentro del juego: eleccion de la copia del juego, ajustes e idioma.
+    # Runtime helpers (ISO, shaders, overlays F2/F4, achievements, safe mode, cheats, translations).
     src/edicion.cpp
-    src/lanzador/actualizacion.cpp
     src/lanzador/idioma.cpp
     src/lanzador/iso.cpp
     src/lanzador/lanzador.cpp
     src/lanzador/logros.cpp
-    src/lanzador/partidas.cpp
     src/lanzador/perfiles.cpp
-    src/lanzador/sistema.cpp
     src/lanzador/trucos.cpp
 )
 
@@ -277,7 +274,6 @@ endif()
 
 # Version of this executable (offline metadata, no network update checks).
 set(NFSMW_VERSION "0.1.0-relifted" CACHE STRING "Most Wanted ReLifted version")
-set_source_files_properties(src/lanzador/actualizacion.cpp PROPERTIES COMPILE_DEFINITIONS "NFSMW_VERSION=\"${NFSMW_VERSION}\"")
 
 # Diagnostic build, to send to testers: the renderer's CPU and GPU measurements and the system monitor
 # (nfsmw_monitor_sistema.cpp) on by default, so the exported log says where the time goes on their device.

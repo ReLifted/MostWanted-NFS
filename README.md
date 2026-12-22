@@ -104,27 +104,21 @@ In either package, choose **Set up** to select your compatible Xbox 360 copy. PA
 1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.1.1 release includes the source, build tools and a SHA-256 checksum.
 2. From the project folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1`. The setup assistant can install missing build tools through `winget`. For manual or offline setup, follow the [Windows build guide](docs/windows-build.md).
 3. Select your compatible Xbox 360 ISO or extracted folder containing `default.xex`. PAL Europe is the verified edition. The assistant builds the game in a private workspace and offers to launch it.
-4. For later sessions, open **Most Wanted ReLifted.exe** in the private `build/run-pc-eu/` directory. Keep the executable next to its `data/` folder. Use **Diagnostics → Verify copy** to check the executable fingerprint, required archives, video files and available storage.
+4. For later sessions, open **Most Wanted ReLifted.exe** in the private `build/run-pc-eu/` directory (keep the executable next to its `data/` folder).
 
 ### Using the shared ReLifted Launcher
 
 The Windows setup package registers Most Wanted with [ReLifted Launcher](https://github.com/ReLifted/Launcher) and reuses an existing installation. The portable package uses the installed launcher when available or its bundled copy otherwise. Keep `Most Wanted ReLifted.exe`, `relifted.game.json` and `data/` together. The shared and portable launchers require .NET 10 Desktop Runtime x64.
 
-Open **Most Wanted ReLifted.exe** to select the game in the shared library. Choose **Set up** to select your copy and prepare shaders through the original game launcher. Once setup is complete, use **Play**.
+Open **Most Wanted ReLifted.exe** to manage the game in the shared library. Set your Xbox 360 copy path (`ISO` or extracted folder containing `default.xex`) under **Game Settings**, configure graphics or **Controls & Profiles**, and click **Play**. Shaders are generated automatically on the first launch.
 
-For local packaging, set `RELIFTED_LAUNCHER_DIR` to a directory containing the extracted `ReLiftedLauncher.exe` and `ReLifted-Launcher-0.1.2-win-x64-Setup.exe` from the [launcher v0.1.2 release](https://github.com/ReLifted/Launcher/releases/tag/v0.1.2). The build scripts also recognize a sibling launcher checkout with published artifacts. The installer build checks both SHA-256 hashes and produces the setup package and portable ZIP. A source build can use the original game launcher if the shared launcher is unavailable.
-
-The original game launcher defaults to English and supports **Spanish, Portuguese, German, Italian, French**, and the Windows system language under **Settings**.
+For local packaging, set `RELIFTED_LAUNCHER_DIR` to a directory containing the extracted `ReLiftedLauncher.exe` and `ReLifted-Launcher-0.1.2-win-x64-Setup.exe` from the [launcher v0.1.2 release](https://github.com/ReLifted/Launcher/releases/tag/v0.1.2). The build scripts also recognize a sibling launcher checkout with published artifacts. The installer build checks both SHA-256 hashes and produces the setup package and portable ZIP.
 
 ---
 
 ## Launcher, Controls & Overlays
 
-The shared library exposes resolution, aspect ratio, frame limit, FOV, graphics and save slots. The default profile uses the game's regular save location. Separate slots pass their own `--user_data_root` to the game. Uninstalling unregisters Most Wanted and keeps saves and the shared library.
-
-Use **Open original launcher** for copy selection, shader preparation, wheel mapping, achievements and diagnostics. You can also run `"Most Wanted ReLifted.exe" --nfsmw_lanzador=true` directly.
-
-The original launcher features a horizontal navigation bar, built-in vector art (replaceable with an optional `data/portada.png`), and full keyboard/gamepad navigation (mouse, controller bumpers `LB`/`RB`, or `Ctrl + Page Up / Page Down`).
+The shared **ReLifted Launcher** manages display/graphics settings, game copy selection (`nfsmw_juego`), separate save slots (`--user_data_root`), and full **Controls & Profiles** (keyboard & mouse with dual slots + mouse buttons, gamepad remapping & deadzones, steering wheel axes/buttons, and overlay hotkeys). Uninstalling unregisters Most Wanted and keeps saves and the shared library.
 
 ### Default Keyboard & In-Game Shortcuts
 
@@ -133,21 +127,11 @@ The original launcher features a horizontal navigation bar, built-in vector art 
 | `WASD` / `Arrow keys` | Driving & Menus | Steer / accelerate / brake or navigate menus |
 | `Enter` / `Esc` / `Backspace` | Menus | Accept (`A`) / Back (`B`) / Secondary action (`X`, e.g. Challenge Rival) |
 | `Space` / `Shift` / `Ctrl` | Driving | Handbrake (`A`) / Nitrous (`B`) / Speedbreaker (`X`) |
-| `F1` | In-game | Return to the launcher during a normal game session |
 | `F2` | In-game | Toggle the context-aware **PC Controls** overlay (menus vs. driving) |
-| `F3` | In-game | Toggle the **FPS & Performance** HUD (also configurable in Launcher → Graphics) |
-| `F4` | In-game | Open live graphics adjustments (MSAA, sky glow, color grading, post-processing) |
+| `F3` | In-game | Toggle the **FPS & Performance** HUD (also configurable in ReLifted Launcher) |
+| `F4` | In-game | Open live graphics adjustments (display, aspect ratio, FOV, color grading, post-processing) |
 | `F7` | In-game | Open the **Xbox 360 Achievements** overlay |
 | `Alt + Tab` | In-game | Automatically pauses the race (`Esc`) and mutes game audio while unfocused |
-
-### Launcher Tabs Overview
-
-- **Graphics:** GPU & monitor selection, display mode (Fullscreen / Borderless / Windowed), internal resolution, FPS cap (**Unlimited** by default), **Show FPS** toggle, MSAA, aspect ratio, FOV, and 8 custom color controls.
-- **Controls:** Dual keyboard bindings per action, stick/trigger deadzones & sensitivity, full gamepad remapping, steering wheels, and pedals.
-- **Audio:** Playback device selection, master volume, and mute toggle (falls back to Windows default device if a saved device is unavailable).
-- **Save Data:** Import, export, and restore save profiles backed by FNV-1a manifests and atomic replacement.
-- **Achievements:** View all 15 Xbox 360 Blacklist achievements (`#15` to `#1`), Gamerscore progress bar, official icons, unlock timestamps, and filters (*All / Unlocked / Locked*).
-- **Cheats & Settings:** Local cheats (`data/nfsmw_trucos.txt`), optional `data/mods/` overrides, shader regeneration, Safe Mode recovery, and quick links to logs/saves.
 
 ---
 

@@ -47,7 +47,6 @@
 #include "lanzador/logros.h"
 #include "lanzador/perfiles.h"
 #include "lanzador/shaders.h"
-#include "lanzador/sistema.h"
 #include "lanzador/trucos.h"
 
 class NfsmwApp : public rex::ReXApp {
@@ -95,72 +94,43 @@ class NfsmwApp : public rex::ReXApp {
 
  protected:
   // ==========================================================================
-  //  LANZADOR
+  //  STARTUP PATHS & SHADER LIBRARY
   //
-  //  ReXApp::OnFinalizePaths llega con la ventana e ImGui ya creados y antes
-  //  de construir el runtime. Devolviendo nullopt el arranque queda en espera
-  //  y el bucle de la ventana sigue pintando: ahi vive el lanzador, que llama a
-  //  `resume` con la carpeta del juego al pulsar Jugar.
-  //
-  //  Se arranca directo, sin lanzador, si se paso --game_data_root por linea
-  //  de comandos, si nfsmw_lanzador = false, o si el propio lanzador acaba de
-  //  reiniciar el juego para aplicar cambios (--nfsmw_lanzador_omitir).
+  //  The shared ReLifted Launcher manages game setup, settings, controls and
+  //  save slots. Here we always launch straight into the game, resolving
+  //  nfsmw_juego (unless --game_data_root was passed) and generating the local
+  //  shader library automatically on first launch if needed.
   // ==========================================================================
   std::optional<rex::PathConfig> OnFinalizePaths(const rex::PathConfig& defaults,
-                                                 std::function<void(rex::PathConfig)> resume) override {
+                                                 std::function<void(rex::PathConfig)>) override {
     // The player sees the product name, not the SDK build stamp the window starts with.
     if (window() != nullptr) window()->SetTitle("Most Wanted ReLifted");
     const bool por_linea = rex::cvar::GetFlagSource("game_data_root") == rex::cvar::Source::kCommandLine;
-    juego_por_linea_ = por_linea;
     live_config_ = defaults.config_path;
-    if (por_linea || !nfsmw::lanzador::DebeMostrarse() || imgui_drawer() == nullptr) {
-      if (nfsmw::perfiles::RecuperarSiFalloArranquePrevio()) {
-        rex::cvar::SaveConfig(defaults.config_path);
-      }
-      rex::PathConfig paths = defaults;
-      if (!por_linea) {
-        const auto carpeta = nfsmw::lanzador::CarpetaGuardada(defaults.game_data_root);
-        if (!carpeta.empty()) paths.game_data_root = carpeta;
-      }
-      if (!paths.game_data_root.empty() && nfsmw::shaders::PuedeGenerar()) {
-        const auto bib = nfsmw::edicion::BibliotecaPropia();
-        if (!nfsmw::shaders::BibliotecaActual(bib)) {
-          REXLOG_INFO("[shaders] generando biblioteca {} desde {}", rex::path_to_utf8(bib),
-                      rex::path_to_utf8(paths.game_data_root));
-          std::atomic<bool> cancelar{false};
-          const std::string err = nfsmw::shaders::Generar(paths.game_data_root, bib, nullptr, cancelar);
-          if (!err.empty()) {
-            REXLOG_ERROR("[shaders] error al generar {}: {}", rex::path_to_utf8(bib), err);
-          } else {
-            REXLOG_INFO("[shaders] biblioteca generada: {}", rex::path_to_utf8(bib));
-          }
+    if (nfsmw::perfiles::RecuperarSiFalloArranquePrevio()) {
+      rex::cvar::SaveConfig(defaults.config_path);
+    }
+    rex::PathConfig paths = defaults;
+    if (!por_linea) {
+      const auto carpeta = nfsmw::lanzador::CarpetaGuardada(defaults.game_data_root);
+      if (!carpeta.empty()) paths.game_data_root = carpeta;
+    }
+    if (!paths.game_data_root.empty() && nfsmw::shaders::PuedeGenerar()) {
+      const auto bib = nfsmw::edicion::BibliotecaPropia();
+      if (!nfsmw::shaders::BibliotecaActual(bib)) {
+        REXLOG_INFO("[shaders] generando biblioteca {} desde {}", rex::path_to_utf8(bib),
+                    rex::path_to_utf8(paths.game_data_root));
+        std::atomic<bool> cancelar{false};
+        const std::string err = nfsmw::shaders::Generar(paths.game_data_root, bib, nullptr, cancelar);
+        if (!err.empty()) {
+          REXLOG_ERROR("[shaders] error al generar {}: {}", rex::path_to_utf8(bib), err);
+        } else {
+          REXLOG_INFO("[shaders] biblioteca generada: {}", rex::path_to_utf8(bib));
         }
       }
-      nfsmw::perfiles::MarcarArranquePendiente();
-      return paths;
     }
-    const auto config = defaults.config_path;
-    // El dialogo se registra en el drawer y se borra solo al cerrarse.
-    new nfsmw::lanzador::Lanzador(
-        imgui_drawer(), defaults.game_data_root,
-        nfsmw::lanzador::Lanzador::Callbacks{
-            [config] { rex::cvar::SaveConfig(config); },
-            [defaults, resume](std::filesystem::path carpeta) {
-              nfsmw::perfiles::MarcarArranquePendiente();
-              rex::PathConfig paths = defaults;
-              paths.game_data_root = std::move(carpeta);
-              resume(std::move(paths));
-            },
-            [this] {
-              if (window() != nullptr) window()->RequestClose();
-            },
-            [this](std::function<void()> f) { app_context().CallInUIThreadDeferred(std::move(f)); },
-            [this](bool completa, bool sin_bordes, uint32_t ancho, uint32_t alto, int32_t monitor) {
-              if (window() != nullptr)
-                window()->ApplyDisplaySettings(completa, sin_bordes, ancho, alto, monitor);
-            },
-        });
-    return std::nullopt;
+    nfsmw::perfiles::MarcarArranquePendiente();
+    return paths;
   }
 
   void OnConfigureFonts(ImFontAtlas* atlas) override { nfsmw::lanzador::CargarFuentes(atlas); }
@@ -314,8 +284,6 @@ class NfsmwApp : public rex::ReXApp {
   void OnPostInitLogging() override {
     // Detect the target monitor's native size so Auto internal resolution picks the right tier.
     nfsmw::lanzador::ActualizarMonitorDetectado();
-    // The window is created after this: if the launcher will show, it opens windowed (no fullscreen flash).
-    nfsmw::lanzador::PrepararVentana();
     // Mesa/NVK environment variables (nfsmw_mesa_entorno): the toml has already been read and Vulkan is
     // created later, in SetupPresentation.
     nfsmw::entorno::AplicarEntornoMesa();
@@ -413,32 +381,11 @@ class NfsmwApp : public rex::ReXApp {
     // Trucos activados en el lanzador (nfsmw_trucos.txt).
     nfsmw::trucos::Arrancar(runtime() ? runtime()->memory() : nullptr);
 
-    // F1 returns to the launcher cleanly; closing the window (X / Alt+F4) exits the game.
     juego_en_marcha_ = true;
-    rex::ui::RegisterBind("bind_volver_lanzador", "F1", "Return to launcher", [this] {
-      VolverAlLanzador();
-      if (window() != nullptr) window()->RequestClose();
-    });
   }
 
   // Closing the window (window close button or Alt+F4) exits the game cleanly.
-  // Players who want to return to the launcher press F1.
   bool OnWindowCloseRequested() override { return true; }
-
-  void VolverAlLanzador() {
-#if !defined(__ANDROID__)
-    if (!juego_en_marcha_ || juego_por_linea_ || volviendo_al_lanzador_ ||
-        rex::cvar::GetFlagByName("nfsmw_lanzador") == "false") {
-      return;
-    }
-    volviendo_al_lanzador_ = true;
-    if (nfsmw::sistema::Relanzar("")) {
-      REXLOG_INFO("[lanzador] partida cerrada: se vuelve al lanzador");
-    } else {
-      REXLOG_WARN("[lanzador] no se pudo volver al lanzador; el juego se cierra");
-    }
-#endif
-  }
 
   void OnDebugOverlayToggled(bool visible) override {
     if (!juego_en_marcha_) return;
@@ -477,9 +424,7 @@ class NfsmwApp : public rex::ReXApp {
   std::filesystem::path live_config_;
   std::unique_ptr<nfsmw::lanzador::LiveSettings> live_settings_;
   std::unique_ptr<nfsmw::lanzador::ControlsOverlay> controls_overlay_;
-  bool juego_en_marcha_ = false;         // the launcher is done and the game set up
-  bool juego_por_linea_ = false;         // started with --game_data_root on the command line
-  bool volviendo_al_lanzador_ = false;   // the launcher was already started again
+  bool juego_en_marcha_ = false;         // the game finished setup
   static void PonerSiNadieLoPidio(const char* nombre, const char* valor) {
     if (rex::cvar::GetFlagInfo(nombre) == nullptr) {
       REXLOG_DEBUG("Ajuste '{}' no registrado todavia; no lo toco.", nombre);
