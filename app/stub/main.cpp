@@ -56,7 +56,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     args = p;
   }
-  if (args.find_first_not_of(L" \t") == std::wstring::npos && !FromLibrary() && relifted::Open(folder)) return 0;
+  if (args.find_first_not_of(L" \t") == std::wstring::npos && !FromLibrary() &&
+      GetFileAttributesW((folder + L"\\relifted.game.json").c_str()) != INVALID_FILE_ATTRIBUTES) {
+    if (relifted::Open(folder)) return 0;
+    MessageBoxW(nullptr, L"Install or repair ReLifted Launcher and try again.",
+                L"Most Wanted ReLifted", MB_OK | MB_ICONERROR);
+    return 1;
+  }
   std::wstring command = L"\"" + game + L"\"" + args;
 
   STARTUPINFOW si{};

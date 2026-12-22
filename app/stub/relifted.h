@@ -30,14 +30,17 @@ inline bool Run(const std::wstring& exe, const std::wstring& root, const wchar_t
 
 inline bool Open(const std::wstring& root) {
     if (GetFileAttributesW((root + L"\\relifted.game.json").c_str()) == INVALID_FILE_ATTRIBUTES) return false;
-    return Run(SharedLauncher(), root, L"--manifest", false) ||
+    const auto shared = SharedLauncher();
+    if (!shared.empty() && GetFileAttributesW(shared.c_str()) != INVALID_FILE_ATTRIBUTES)
+        return Run(shared, root, L"--manifest", false);
+    return GetFileAttributesW((root + L"\\data\\relifted.portable").c_str()) != INVALID_FILE_ATTRIBUTES &&
            Run(root + L"\\data\\ReLiftedLauncher.exe", root, L"--manifest", false);
 }
 
 inline bool RegisterGame(const std::wstring& root) {
     const auto setup = root + L"\\data\\ReLiftedLauncherSetup.exe";
     const bool ok = Run(setup, root, L"--install-game", true);
-    DeleteFileW(setup.c_str());
+    if (ok) DeleteFileW(setup.c_str());
     return ok;
 }
 

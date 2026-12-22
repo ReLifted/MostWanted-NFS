@@ -358,7 +358,7 @@ bool RunCabinetExtraction(ExtractState& state) {
 }
 
 bool CreateShortcut(const std::wstring& lnkPath, const std::wstring& targetExe, const std::wstring& workDir,
-                    const std::wstring& desc) {
+                    const std::wstring& desc, const std::wstring& gameIcon = {}) {
   IShellLinkW* psl = nullptr;
   HRESULT hr = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW,
                                 reinterpret_cast<void**>(&psl));
@@ -367,7 +367,11 @@ bool CreateShortcut(const std::wstring& lnkPath, const std::wstring& targetExe, 
   psl->SetPath(targetExe.c_str());
   psl->SetWorkingDirectory(workDir.c_str());
   psl->SetDescription(desc.c_str());
-  psl->SetIconLocation(targetExe.c_str(), 0);
+  psl->SetIconLocation(gameIcon.empty() ? targetExe.c_str() : gameIcon.c_str(), 0);
+  if (!gameIcon.empty()) {
+      const std::wstring args = L"--manifest \"" + JoinPath(workDir, L"relifted.game.json") + L"\"";
+      psl->SetArguments(args.c_str());
+  }
 
   IPersistFile* ppf = nullptr;
   hr = psl->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&ppf));
@@ -442,23 +446,23 @@ bool PerformInstall(const std::wstring& installDir, bool desktopShortcut, bool s
   std::wstring uninstallExe = JoinPath(installDir, L"Uninstall.exe");
 
   if (!relifted::RegisterGame(installDir)) {
-    outError = L"ReLifted Launcher setup failed. Check the .NET 10 Desktop Runtime and retry.";
+    outError = L"ReLifted Launcher setup failed. Repair or update ReLifted Launcher and retry.";
     return false;
   }
 
   if (desktopShortcut) {
     std::wstring desktop = GetKnownFolderPathStr(FOLDERID_Desktop);
     if (!desktop.empty()) {
-      CreateShortcut(JoinPath(desktop, L"Most Wanted ReLifted.lnk"), starterExe, installDir,
-                     L"Need for Speed: Most Wanted (2005) — ReLifted");
+      CreateShortcut(JoinPath(desktop, L"Most Wanted ReLifted.lnk"), relifted::SharedLauncher(), installDir,
+                     L"Need for Speed: Most Wanted (2005) — ReLifted", starterExe);
     }
   }
   if (startMenuShortcut) {
     std::wstring programs = GetKnownFolderPathStr(FOLDERID_Programs);
     if (!programs.empty()) {
       std::wstring menuDir = JoinPath(programs, kAppName);
-      CreateShortcut(JoinPath(menuDir, L"Most Wanted ReLifted.lnk"), starterExe, installDir,
-                     L"Need for Speed: Most Wanted (2005) — ReLifted");
+      CreateShortcut(JoinPath(menuDir, L"Most Wanted ReLifted.lnk"), relifted::SharedLauncher(), installDir,
+                     L"Need for Speed: Most Wanted (2005) — ReLifted", starterExe);
       CreateShortcut(JoinPath(menuDir, L"Uninstall Most Wanted ReLifted.lnk"), uninstallExe, installDir,
                      L"Uninstall Most Wanted ReLifted (keeps saves)");
     }

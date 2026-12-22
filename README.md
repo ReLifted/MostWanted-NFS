@@ -112,7 +112,19 @@ The Windows setup package registers Most Wanted with [ReLifted Launcher](https:/
 
 Open **Most Wanted ReLifted.exe** to manage the game in the shared library. Set your Xbox 360 copy path (`ISO` or extracted folder containing `default.xex`) under **Game Settings**, configure graphics or **Controls & Profiles**, and click **Play**. Shaders are generated automatically on the first launch.
 
-For local packaging, set `RELIFTED_LAUNCHER_DIR` to a directory containing the extracted `ReLiftedLauncher.exe` and `ReLifted-Launcher-0.1.2-win-x64-Setup.exe` from the [launcher v0.1.2 release](https://github.com/ReLifted/Launcher/releases/tag/v0.1.2). The build scripts also recognize a sibling launcher checkout with published artifacts. The installer build checks both SHA-256 hashes and produces the setup package and portable ZIP.
+## Windows packages
+
+After building the game, use Inno Setup 6 (6.3 or later) and the launcher artifacts pinned in `tools/launcher-release.json`. Set `RELIFTED_LAUNCHER_DIR` to that release directory or use a sibling ReLifted Launcher checkout.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_release.ps1 -Version 0.2.0
+```
+
+`build/release/` contains `MostWanted-ReLifted-0.2.0-Setup.exe`, `MostWanted-ReLifted-0.2.0-Windows-x64.zip` and their SHA-256 files. Pass `-PortableOnly` to skip the installer and the Inno Setup dependency.
+
+Install for the current Windows user or extract the entire ZIP into a separate directory. Open **Most Wanted ReLifted.exe**. Keep it beside `relifted.game.json` and `data/`. Setup registers the manifest and creates a shortcut to the shared launcher. Uninstalling preserves player data. The ZIP includes a fallback under `data/` for computers without a shared installation and requires .NET 10 Desktop Runtime x64.
+
+Use `-Edition eu` (default), `es`, `fr`, `it`, `de` or `usa` with the corresponding runtime. Supply `-RuntimeDir` for a build outside the usual runtime folder. Keep each edition in a separate output directory. The native starter build uses the same LLVM and Visual Studio tools as before.
 
 ---
 

@@ -13,7 +13,8 @@ param(
     [string]$OutputDir = '',
     [string]$ConfigPath = 'D:\ReLifted\MostWanted-local\config.local.json',
     [string]$Version = '0.1.0',
-    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu'
+    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu',
+    [switch]$StageOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -166,6 +167,12 @@ foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')) {
     Copy-Item -LiteralPath (Join-Path $RepoRoot $doc) -Destination $stageDir -Force
 }
 
+if ($StageOnly) {
+    . (Join-Path $PSScriptRoot 'launcher_package.ps1')
+    Add-MostWantedLauncher -RepoRoot $RepoRoot -Destination $stageDir -Version $Version -Edition $Edition
+    return
+}
+
 # Build portable Windows ZIP alongside the Setup .exe (clean folder: Most Wanted ReLifted\ + data\)
 $portableStage = Join-Path $workDir 'portable\Most Wanted ReLifted'
 $portableData  = Join-Path $portableStage 'data'
@@ -179,7 +186,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $portableData "nfsmw_${family}.dll")
 }
 . (Join-Path $PSScriptRoot 'launcher_package.ps1')
 Add-MostWantedLauncher -RepoRoot $RepoRoot -Destination $stageDir -Version $Version -Edition $Edition -Installer
-Add-MostWantedLauncher -RepoRoot $RepoRoot -Destination $portableStage -Version $Version -Edition $Edition
+Add-MostWantedLauncher -RepoRoot $RepoRoot -Destination $portableStage -Version $Version -Edition $Edition -Portable
 $portableZipName = "MostWanted-ReLifted-$Version-Windows-x64.zip"
 $portableZipPath = Join-Path $OutputDir $portableZipName
 if (Test-Path -LiteralPath $portableZipPath) { Remove-Item -LiteralPath $portableZipPath -Force }
