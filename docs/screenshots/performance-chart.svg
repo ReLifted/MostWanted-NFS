@@ -1,202 +1,406 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 478" width="900" height="478" role="img" aria-label="Most Wanted ReLifted Uncapped FPS Performance Chart">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 564" width="960" height="564" role="img" aria-label="Most Wanted ReLifted Uncapped FPS Performance Chart">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0C111A"/>
-      <stop offset="100%" stop-color="#141D2B"/>
+    <!-- Card background & subtle atmospheric lighting -->
+    <linearGradient id="cardBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0F17"/>
+      <stop offset="52%" stop-color="#0E1420"/>
+      <stop offset="100%" stop-color="#090D14"/>
     </linearGradient>
-    <linearGradient id="barMenu" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#63E5C6"/>
+
+    <radialGradient id="amberGlow" cx="84%" cy="6%" r="52%" fx="84%" fy="6%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.11"/>
+      <stop offset="48%" stop-color="#D97706" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#0B0F17" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="coolGlow" cx="10%" cy="94%" r="44%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#0B0F17" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="topAccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
+      <stop offset="14%" stop-color="#F59E0B" stop-opacity="0.92"/>
+      <stop offset="52%" stop-color="#FDE047" stop-opacity="0.88"/>
+      <stop offset="88%" stop-color="#F59E0B" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="barLow" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#FF8E53"/>
-      <stop offset="100%" stop-color="#FFC785"/>
+
+    <!-- Master telemetry RPM gradient mapped across plot x=220..710 (0..700 FPS) -->
+    <linearGradient id="rpmRange" gradientUnits="userSpaceOnUse" x1="220" y1="0" x2="710" y2="0">
+      <stop offset="0%" stop-color="#EA580C"/>
+      <stop offset="35%" stop-color="#F59E0B"/>
+      <stop offset="68%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#FEF08A"/>
     </linearGradient>
-    <linearGradient id="barSpeed" x1="0" y1="0" x2="1" y2="0">
+
+    <!-- 0-to-Min sustained foundation fill (rich warm bronze-amber) -->
+    <linearGradient id="rpmBase" gradientUnits="userSpaceOnUse" x1="220" y1="0" x2="710" y2="0">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <!-- Estimate-only speed-trail gradients (smooth ramp from foundation into luminous average tip) -->
+    <linearGradient id="estRain" gradientUnits="userSpaceOnUse" x1="220" y1="0" x2="430" y2="0">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0.18"/>
+      <stop offset="56%" stop-color="#F59E0B" stop-opacity="0.30"/>
+      <stop offset="84%" stop-color="#F59E0B" stop-opacity="0.64"/>
+      <stop offset="100%" stop-color="#FDE047" stop-opacity="0.95"/>
+    </linearGradient>
+
+    <linearGradient id="estRace" gradientUnits="userSpaceOnUse" x1="220" y1="0" x2="395" y2="0">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0.18"/>
+      <stop offset="56%" stop-color="#F59E0B" stop-opacity="0.30"/>
+      <stop offset="84%" stop-color="#F59E0B" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0.94"/>
+    </linearGradient>
+
+    <!-- Legend swatches -->
+    <linearGradient id="legendRange" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#FEF08A"/>
     </linearGradient>
-    <linearGradient id="barRain" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#60A5FA"/>
-      <stop offset="100%" stop-color="#93C5FD"/>
+
+    <linearGradient id="legendEst" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D97706" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#F59E0B" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#FDE047" stop-opacity="0.95"/>
     </linearGradient>
-    <linearGradient id="barDense" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#FB7185"/>
-      <stop offset="100%" stop-color="#FDA4AF"/>
-    </linearGradient>
-    <linearGradient id="barRace" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#A78BFA"/>
-      <stop offset="100%" stop-color="#C4B5FD"/>
-    </linearGradient>
-    <linearGradient id="barOrig" x1="0" y1="0" x2="1" y2="0">
+
+    <!-- Xbox 360 2005 baseline -->
+    <linearGradient id="barBaseline" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#475569"/>
       <stop offset="100%" stop-color="#64748B"/>
     </linearGradient>
+
+    <!-- Whisper-subtle modern top glass sheen (no dark bottom bevel) -->
+    <linearGradient id="barSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="32%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Subtle ambient bloom rendered strictly behind crisp bar edges -->
+    <filter id="ambientBloom" x="-16%" y="-60%" width="132%" height="220%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+
+    <!-- Card clip path -->
+    <clipPath id="cardClip">
+      <rect x="1" y="1" width="958" height="562" rx="16"/>
+    </clipPath>
+
+    <!-- Seamless capsule clip paths for range bars (0 -> peak) -->
+    <clipPath id="clipRow1"><rect x="220" y="156" width="490" height="24" rx="6"/></clipPath>
+    <clipPath id="clipRow2"><rect x="220" y="204" width="294" height="24" rx="6"/></clipPath>
+    <clipPath id="clipRow3"><rect x="220" y="252" width="266" height="24" rx="6"/></clipPath>
+    <clipPath id="clipRow5"><rect x="220" y="348" width="245" height="24" rx="6"/></clipPath>
+
+    <!-- Left-rounded, right-square clip paths for estimate bars so they terminate cleanly into the Avg marker -->
+    <clipPath id="clipRow4"><path d="M 226,300 H 430 V 324 H 226 A 6,6 0 0 1 220,318 V 306 A 6,6 0 0 1 226,300 Z"/></clipPath>
+    <clipPath id="clipRow6"><path d="M 226,396 H 395 V 420 H 226 A 6,6 0 0 1 220,414 V 402 A 6,6 0 0 1 226,396 Z"/></clipPath>
   </defs>
 
-  <!-- Card background -->
-  <rect x="1" y="1" width="898" height="476" rx="14" fill="url(#bgGrad)" stroke="#2D3B4E" stroke-width="2"/>
+  <style>
+    .font-ui { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, "Helvetica Neue", Arial, sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+
+  <!-- Card Surface -->
+  <g clip-path="url(#cardClip)">
+    <rect x="1" y="1" width="958" height="562" fill="url(#cardBg)"/>
+    <rect x="1" y="1" width="958" height="562" fill="url(#amberGlow)"/>
+    <rect x="1" y="1" width="958" height="562" fill="url(#coolGlow)"/>
+    <!-- Signature Most Wanted amber top edge accent -->
+    <rect x="1" y="1" width="958" height="2.5" fill="url(#topAccent)"/>
+  </g>
+  <rect x="1" y="1" width="958" height="562" rx="16" fill="none" stroke="#222C3D" stroke-width="1.25"/>
 
   <!-- Header -->
-  <text x="32" y="42" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">
-    Uncapped Performance (1080p) — Native Vulkan 1.1
-  </text>
-  <text x="32" y="65" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13">
-    AMD Ryzen 7 5800X · NVIDIA GeForce RTX 4060 Ti · Windows 10 x64 · Xbox 360 PAL Europe (Recompiled)
-  </text>
+  <g class="font-ui">
+    <!-- Eyebrow -->
+    <rect x="36" y="29.5" width="16" height="3" rx="1.5" fill="#F59E0B"/>
+    <text x="60" y="34.5" fill="#F59E0B" font-size="10.5" font-weight="700" letter-spacing="1.4">
+      MOST WANTED RELIFTED · BENCHMARK
+    </text>
 
-  <!-- Legend -->
-  <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#9BAFC6">
-    <rect x="592" y="24" width="12" height="12" rx="3" fill="#FF8E53" opacity="0.35"/>
-    <text x="610" y="34">0–Min</text>
-    <rect x="660" y="24" width="18" height="12" rx="3" fill="url(#barLow)"/>
-    <text x="684" y="34">Min–Peak range</text>
-    <line x1="786" y1="22" x2="786" y2="38" stroke="#FFFFFF" stroke-width="2.5"/>
-    <text x="794" y="34" fill="#F4F7FB" font-weight="600">Average</text>
+    <!-- Top-right API & Resolution pill -->
+    <rect x="734" y="21" width="190" height="25" rx="12.5" fill="#131B28" stroke="#263348" stroke-width="1"/>
+    <circle cx="749" cy="33.5" r="3.2" fill="#F59E0B"/>
+    <text x="760" y="37.2" fill="#CBD5E1" font-size="10" font-weight="700" letter-spacing="0.8">
+      NATIVE VULKAN 1.1 · 1080P
+    </text>
+
+    <!-- Main Title -->
+    <text x="36" y="68" fill="#F8FAFC" font-size="24" font-weight="700" letter-spacing="-0.3">
+      Uncapped Performance
+    </text>
+
+    <!-- Test Environment -->
+    <text x="36" y="91" fill="#8A9BB3" font-size="12.5" font-weight="400">
+      AMD Ryzen 7 5800X  ·  NVIDIA GeForce RTX 4060 Ti  ·  Windows 10 x64  ·  Xbox 360 PAL Europe (Recompiled)
+    </text>
   </g>
 
-  <!-- Gridlines (x: 215 to 715 -> 500px = 750 FPS -> 0.6667 px/FPS) -->
-  <g stroke="#223044" stroke-width="1" stroke-dasharray="3 4">
-    <line x1="215" y1="90" x2="215" y2="416"/>
-    <line x1="315" y1="90" x2="315" y2="416"/>
-    <line x1="415" y1="90" x2="415" y2="416"/>
-    <line x1="515" y1="90" x2="515" y2="416"/>
-    <line x1="615" y1="90" x2="615" y2="416"/>
-    <line x1="715" y1="90" x2="715" y2="416"/>
+  <!-- Header Divider -->
+  <line x1="36" y1="108" x2="924" y2="108" stroke="#1D2636" stroke-width="1"/>
+
+  <!-- Column Headers & Inline Legend -->
+  <g class="font-ui">
+    <text x="36" y="131" fill="#64748B" font-size="10" font-weight="700" letter-spacing="1.2">SCENARIO</text>
+
+    <!-- Legend aligned directly above plot area -->
+    <g font-size="11" fill="#94A3B8">
+      <rect x="220" y="121.5" width="14" height="10" rx="3" fill="#F59E0B" fill-opacity="0.30" stroke="#F59E0B" stroke-opacity="0.42" stroke-width="0.75"/>
+      <text x="240" y="130.5">0–Min</text>
+
+      <rect x="292" y="121.5" width="22" height="10" rx="3" fill="url(#legendRange)"/>
+      <text x="320" y="130.5">Min–Peak range</text>
+
+      <rect x="424" y="119.5" width="3.5" height="14" rx="1.75" fill="#FFFFFF"/>
+      <text x="434" y="130.5" fill="#E2E8F0" font-weight="600">Average</text>
+
+      <rect x="498" y="121.5" width="20" height="10" rx="2.5" fill="url(#legendEst)"/>
+      <rect x="516.5" y="120.5" width="2" height="12" rx="1" fill="#FFFFFF"/>
+      <text x="526" y="130.5">Avg. estimate</text>
+    </g>
+
+    <text x="836" y="131" text-anchor="end" fill="#64748B" font-size="10" font-weight="700" letter-spacing="1.2">AVG FPS</text>
+    <text x="890" y="131" text-anchor="middle" fill="#64748B" font-size="10" font-weight="700" letter-spacing="1.2">VS. 360</text>
   </g>
 
-  <!-- Grid labels -->
-  <g fill="#7F95B0" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle">
-    <text x="215" y="434">0 FPS</text>
-    <text x="315" y="434">150 FPS</text>
-    <text x="415" y="434">300 FPS</text>
-    <text x="515" y="434">450 FPS</text>
-    <text x="615" y="434">600 FPS</text>
-    <text x="715" y="434">750 FPS</text>
+  <!-- Subtle recessed baseline band rendered BEFORE gridlines so gridlines flow cleanly to X-axis -->
+  <rect x="24" y="443" width="912" height="44" rx="10" fill="#101622" stroke="#1C2536" stroke-width="1"/>
+
+  <!-- Plot Vertical Gridlines (x=220..710 -> 490px = 700 FPS -> exact 0.70 px/FPS) -->
+  <g>
+    <!-- 0 FPS origin axis -->
+    <line x1="220" y1="146" x2="220" y2="486" stroke="#253042" stroke-width="1"/>
+    <!-- Subtle 30 FPS Xbox 360 baseline reference hairline (x = 220 + 21 = 241) -->
+    <line x1="241" y1="146" x2="241" y2="486" stroke="#94A3B8" stroke-opacity="0.26" stroke-width="1" stroke-dasharray="2 3"/>
+    <!-- 100..700 FPS dashed grid -->
+    <g stroke="#1C2534" stroke-width="1" stroke-dasharray="3 4">
+      <line x1="290" y1="146" x2="290" y2="486"/>
+      <line x1="360" y1="146" x2="360" y2="486"/>
+      <line x1="430" y1="146" x2="430" y2="486"/>
+      <line x1="500" y1="146" x2="500" y2="486"/>
+      <line x1="570" y1="146" x2="570" y2="486"/>
+      <line x1="640" y1="146" x2="640" y2="486"/>
+      <line x1="710" y1="146" x2="710" y2="486"/>
+    </g>
   </g>
 
-  <!-- Row 1: Menus / Safe House — Min 480 (320px), Avg 580 (386.7px), Peak 700 (466.7px) -->
-  <text x="200" y="114" text-anchor="end" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    Menus / Safe House
-  </text>
-  <text x="200" y="130" text-anchor="end" fill="#8FA4BE" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    min 480 · peak 700
-  </text>
-  <rect x="215" y="100" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="100" width="320" height="28" rx="6" fill="#38BDF8" opacity="0.26"/>
-  <rect x="535" y="100" width="146.7" height="28" rx="4" fill="url(#barMenu)"/>
-  <line x1="601.7" y1="97" x2="601.7" y2="131" stroke="#FFFFFF" stroke-width="2.5"/>
-  <text x="732" y="119" fill="#63E5C6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    580 avg
-  </text>
-  <text x="868" y="119" text-anchor="end" fill="#63E5C6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">
-    19.3x
-  </text>
+  <!-- ===================================================================== -->
+  <!-- ROW 1: Menus / Safe House — Min 480 (336px), Avg 580 (406px), Peak 700 (490px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="165" fill="#F8FAFC" font-size="13.5" font-weight="600">Menus / Safe House</text>
+    <text x="36" y="180" fill="#7D8FA8" font-size="11" class="num">480–700 FPS  ·  ~1.7 ms</text>
 
-  <!-- Row 2: Low-Density Areas — Min 300 (200px), Avg 340 (226.7px), Peak 420 (280px) -->
-  <text x="200" y="160" text-anchor="end" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    Low-Density Areas
-  </text>
-  <text x="200" y="176" text-anchor="end" fill="#8FA4BE" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    min 300 · peak 420
-  </text>
-  <rect x="215" y="146" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="146" width="200" height="28" rx="6" fill="#FF8E53" opacity="0.26"/>
-  <rect x="415" y="146" width="80" height="28" rx="4" fill="url(#barLow)"/>
-  <line x1="441.7" y1="143" x2="441.7" y2="177" stroke="#FFFFFF" stroke-width="2.5"/>
-  <text x="732" y="165" fill="#FFC785" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    340 avg
-  </text>
-  <text x="868" y="165" text-anchor="end" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">
-    11.3x
-  </text>
+    <!-- Recessed track -->
+    <rect x="220" y="156" width="490" height="24" rx="6" fill="#121824" stroke="#1E2738" stroke-width="1"/>
+    <!-- Subtle ambient bloom strictly behind the crisp Min-Peak band -->
+    <rect x="556" y="157" width="154" height="22" rx="5" fill="url(#rpmRange)" opacity="0.24" filter="url(#ambientBloom)"/>
+    <!-- Seamless crisp bar -->
+    <g clip-path="url(#clipRow1)">
+      <rect x="220" y="156" width="490" height="24" fill="url(#rpmBase)"/>
+      <rect x="556" y="156" width="154" height="24" fill="url(#rpmRange)"/>
+      <line x1="556.5" y1="156" x2="556.5" y2="180" stroke="#FEF08A" stroke-opacity="0.55" stroke-width="1"/>
+      <rect x="556" y="156" width="154" height="24" fill="url(#barSheen)"/>
+    </g>
+    <!-- Crisp dark-haloed white Average marker at x=626 -->
+    <rect x="623.25" y="153" width="5.5" height="30" rx="2.75" fill="#0A0E16" fill-opacity="0.72"/>
+    <rect x="624.25" y="154" width="3.5" height="28" rx="1.75" fill="#FFFFFF"/>
 
-  <!-- Row 3: High-Speed Driving — Min 250 (166.7px), Avg 330 (220px), Peak 380 (253.3px) -->
-  <text x="200" y="206" text-anchor="end" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    High-Speed Driving
-  </text>
-  <text x="200" y="222" text-anchor="end" fill="#8FA4BE" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    min 250 · peak 380
-  </text>
-  <rect x="215" y="192" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="192" width="166.7" height="28" rx="6" fill="#F59E0B" opacity="0.26"/>
-  <rect x="381.7" y="192" width="86.6" height="28" rx="4" fill="url(#barSpeed)"/>
-  <line x1="435" y1="189" x2="435" y2="223" stroke="#FFFFFF" stroke-width="2.5"/>
-  <text x="732" y="211" fill="#FDE68A" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    330 avg
-  </text>
-  <text x="868" y="211" text-anchor="end" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">
-    11.0x
-  </text>
+    <!-- Metrics -->
+    <text x="836" y="173" text-anchor="end" class="num">
+      <tspan fill="#FEF08A" font-size="15.5" font-weight="700">580</tspan><tspan fill="#8A9BB3" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="156" width="68" height="24" rx="12" fill="#F59E0B" fill-opacity="0.18" stroke="#F59E0B" stroke-opacity="0.50" stroke-width="1"/>
+    <text x="890" y="172" text-anchor="middle" fill="#FEF08A" font-size="12" font-weight="700" class="num">19.3×</text>
+  </g>
 
-  <!-- Row 4: Free Roam (Rain) — ~300 FPS (200px) -->
-  <text x="200" y="252" text-anchor="end" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    Free Roam (Rain)
-  </text>
-  <text x="200" y="268" text-anchor="end" fill="#8FA4BE" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    ~3.3 ms / frame
-  </text>
-  <rect x="215" y="238" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="238" width="200" height="28" rx="6" fill="url(#barRain)"/>
-  <text x="732" y="257" fill="#93C5FD" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    ~300 FPS
-  </text>
-  <text x="868" y="257" text-anchor="end" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">
-    10.0x
-  </text>
+  <!-- ===================================================================== -->
+  <!-- ROW 2: Low-Density Areas — Min 300 (210px), Avg 340 (238px), Peak 420 (294px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="213" fill="#F1F5F9" font-size="13.5" font-weight="600">Low-Density Areas</text>
+    <text x="36" y="228" fill="#7D8FA8" font-size="11" class="num">300–420 FPS  ·  ~2.9 ms</text>
 
-  <!-- Row 5: High-Density Areas — Min 260 (173.3px), Avg 290 (193.3px), Peak 350 (233.3px) -->
-  <text x="200" y="298" text-anchor="end" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    High-Density Areas
-  </text>
-  <text x="200" y="314" text-anchor="end" fill="#8FA4BE" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    min 260 · peak 350
-  </text>
-  <rect x="215" y="284" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="284" width="173.3" height="28" rx="6" fill="#FB7185" opacity="0.26"/>
-  <rect x="388.3" y="284" width="60" height="28" rx="4" fill="url(#barDense)"/>
-  <line x1="408.3" y1="281" x2="408.3" y2="315" stroke="#FFFFFF" stroke-width="2.5"/>
-  <text x="732" y="303" fill="#FDA4AF" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    290 avg
-  </text>
-  <text x="868" y="303" text-anchor="end" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">
-    9.7x
-  </text>
+    <rect x="220" y="204" width="490" height="24" rx="6" fill="#121824" stroke="#1E2738" stroke-width="1"/>
+    <rect x="430" y="205" width="84" height="22" rx="5" fill="url(#rpmRange)" opacity="0.22" filter="url(#ambientBloom)"/>
+    <g clip-path="url(#clipRow2)">
+      <rect x="220" y="204" width="294" height="24" fill="url(#rpmBase)"/>
+      <rect x="430" y="204" width="84" height="24" fill="url(#rpmRange)"/>
+      <line x1="430.5" y1="204" x2="430.5" y2="228" stroke="#FDE68A" stroke-opacity="0.50" stroke-width="1"/>
+      <rect x="430" y="204" width="84" height="24" fill="url(#barSheen)"/>
+    </g>
+    <!-- Average marker at x=458 -->
+    <rect x="455.25" y="201" width="5.5" height="30" rx="2.75" fill="#0A0E16" fill-opacity="0.72"/>
+    <rect x="456.25" y="202" width="3.5" height="28" rx="1.75" fill="#FFFFFF"/>
 
-  <!-- Row 6: Active Race (AI) — ~250 FPS (166.7px) -->
-  <text x="200" y="344" text-anchor="end" fill="#F4F7FB" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    Active Race (AI)
-  </text>
-  <text x="200" y="360" text-anchor="end" fill="#8FA4BE" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    ~4.0 ms / frame
-  </text>
-  <rect x="215" y="330" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="330" width="166.7" height="28" rx="6" fill="url(#barRace)"/>
-  <text x="732" y="349" fill="#C4B5FD" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    ~250 FPS
-  </text>
-  <text x="868" y="349" text-anchor="end" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700">
-    8.3x
-  </text>
+    <text x="836" y="221" text-anchor="end" class="num">
+      <tspan fill="#FDE68A" font-size="15.5" font-weight="700">340</tspan><tspan fill="#8A9BB3" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="204" width="68" height="24" rx="12" fill="#F59E0B" fill-opacity="0.11" stroke="#F59E0B" stroke-opacity="0.30" stroke-width="1"/>
+    <text x="890" y="220" text-anchor="middle" fill="#FCD34D" font-size="12" font-weight="700" class="num">11.3×</text>
+  </g>
 
-  <!-- Row 7: Xbox 360 (2005) — 30 FPS (20px) -->
-  <text x="200" y="390" text-anchor="end" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600">
-    Xbox 360 (2005)
-  </text>
-  <text x="200" y="406" text-anchor="end" fill="#6F849E" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    33.3 ms / frame
-  </text>
-  <rect x="215" y="376" width="500" height="28" rx="6" fill="#1A2331"/>
-  <rect x="215" y="376" width="20" height="28" rx="6" fill="url(#barOrig)"/>
-  <text x="732" y="395" fill="#9BAFC6" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
-    30 FPS
-  </text>
-  <text x="868" y="395" text-anchor="end" fill="#6F849E" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600">
-    1.0x
-  </text>
+  <!-- ===================================================================== -->
+  <!-- ROW 3: High-Speed Driving — Min 250 (175px), Avg 330 (231px), Peak 380 (266px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="261" fill="#F1F5F9" font-size="13.5" font-weight="600">High-Speed Driving</text>
+    <text x="36" y="276" fill="#7D8FA8" font-size="11" class="num">250–380 FPS  ·  ~3.0 ms</text>
 
-  <!-- Footer -->
-  <text x="32" y="460" fill="#6F849E" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11">
-    Warm shader cache · 0 shader translation stutters · ~1.56–1.59 GB RAM · Startup to menu in ~2.0–2.3 s
-  </text>
+    <rect x="220" y="252" width="490" height="24" rx="6" fill="#121824" stroke="#1E2738" stroke-width="1"/>
+    <rect x="395" y="253" width="91" height="22" rx="5" fill="url(#rpmRange)" opacity="0.22" filter="url(#ambientBloom)"/>
+    <g clip-path="url(#clipRow3)">
+      <rect x="220" y="252" width="266" height="24" fill="url(#rpmBase)"/>
+      <rect x="395" y="252" width="91" height="24" fill="url(#rpmRange)"/>
+      <line x1="395.5" y1="252" x2="395.5" y2="276" stroke="#FDE68A" stroke-opacity="0.50" stroke-width="1"/>
+      <rect x="395" y="252" width="91" height="24" fill="url(#barSheen)"/>
+    </g>
+    <!-- Average marker at x=451 -->
+    <rect x="448.25" y="249" width="5.5" height="30" rx="2.75" fill="#0A0E16" fill-opacity="0.72"/>
+    <rect x="449.25" y="250" width="3.5" height="28" rx="1.75" fill="#FFFFFF"/>
+
+    <text x="836" y="269" text-anchor="end" class="num">
+      <tspan fill="#FDE68A" font-size="15.5" font-weight="700">330</tspan><tspan fill="#8A9BB3" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="252" width="68" height="24" rx="12" fill="#F59E0B" fill-opacity="0.10" stroke="#F59E0B" stroke-opacity="0.28" stroke-width="1"/>
+    <text x="890" y="268" text-anchor="middle" fill="#FCD34D" font-size="12" font-weight="700" class="num">11.0×</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 4: Free Roam (Rain) — ~300 FPS (210px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="309" fill="#F1F5F9" font-size="13.5" font-weight="600">Free Roam (Rain)</text>
+    <text x="36" y="324" fill="#7D8FA8" font-size="11" class="num">Est. average  ·  ~3.3 ms</text>
+
+    <rect x="220" y="300" width="490" height="24" rx="6" fill="#121824" stroke="#1E2738" stroke-width="1"/>
+    <rect x="398" y="301" width="32" height="22" rx="4" fill="#FBBF24" opacity="0.20" filter="url(#ambientBloom)"/>
+    <g clip-path="url(#clipRow4)">
+      <rect x="220" y="300" width="210" height="24" fill="url(#estRain)"/>
+    </g>
+    <!-- Average marker at x=430 -->
+    <rect x="427.25" y="297" width="5.5" height="30" rx="2.75" fill="#0A0E16" fill-opacity="0.72"/>
+    <rect x="428.25" y="298" width="3.5" height="28" rx="1.75" fill="#FFFFFF"/>
+
+    <text x="836" y="317" text-anchor="end" class="num">
+      <tspan fill="#FCD34D" font-size="15.5" font-weight="700">~300</tspan><tspan fill="#8A9BB3" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="300" width="68" height="24" rx="12" fill="#F59E0B" fill-opacity="0.09" stroke="#F59E0B" stroke-opacity="0.25" stroke-width="1"/>
+    <text x="890" y="316" text-anchor="middle" fill="#FBBF24" font-size="12" font-weight="700" class="num">10.0×</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 5: High-Density Areas — Min 260 (182px), Avg 290 (203px), Peak 350 (245px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="357" fill="#F1F5F9" font-size="13.5" font-weight="600">High-Density Areas</text>
+    <text x="36" y="372" fill="#7D8FA8" font-size="11" class="num">260–350 FPS  ·  ~3.4 ms</text>
+
+    <rect x="220" y="348" width="490" height="24" rx="6" fill="#121824" stroke="#1E2738" stroke-width="1"/>
+    <rect x="402" y="349" width="63" height="22" rx="5" fill="url(#rpmRange)" opacity="0.22" filter="url(#ambientBloom)"/>
+    <g clip-path="url(#clipRow5)">
+      <rect x="220" y="348" width="245" height="24" fill="url(#rpmBase)"/>
+      <rect x="402" y="348" width="63" height="24" fill="url(#rpmRange)"/>
+      <line x1="402.5" y1="348" x2="402.5" y2="372" stroke="#FDE68A" stroke-opacity="0.50" stroke-width="1"/>
+      <rect x="402" y="348" width="63" height="24" fill="url(#barSheen)"/>
+    </g>
+    <!-- Average marker at x=423 -->
+    <rect x="420.25" y="345" width="5.5" height="30" rx="2.75" fill="#0A0E16" fill-opacity="0.72"/>
+    <rect x="421.25" y="346" width="3.5" height="28" rx="1.75" fill="#FFFFFF"/>
+
+    <text x="836" y="365" text-anchor="end" class="num">
+      <tspan fill="#FCD34D" font-size="15.5" font-weight="700">290</tspan><tspan fill="#8A9BB3" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="348" width="68" height="24" rx="12" fill="#F59E0B" fill-opacity="0.08" stroke="#F59E0B" stroke-opacity="0.24" stroke-width="1"/>
+    <text x="890" y="364" text-anchor="middle" fill="#FBBF24" font-size="12" font-weight="700" class="num">9.7×</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 6: Active Race (AI) — ~250 FPS (175px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="405" fill="#F1F5F9" font-size="13.5" font-weight="600">Active Race (AI)</text>
+    <text x="36" y="420" fill="#7D8FA8" font-size="11" class="num">Est. average  ·  ~4.0 ms</text>
+
+    <rect x="220" y="396" width="490" height="24" rx="6" fill="#121824" stroke="#1E2738" stroke-width="1"/>
+    <rect x="363" y="397" width="32" height="22" rx="4" fill="#F59E0B" opacity="0.20" filter="url(#ambientBloom)"/>
+    <g clip-path="url(#clipRow6)">
+      <rect x="220" y="396" width="175" height="24" fill="url(#estRace)"/>
+    </g>
+    <!-- Average marker at x=395 -->
+    <rect x="392.25" y="393" width="5.5" height="30" rx="2.75" fill="#0A0E16" fill-opacity="0.72"/>
+    <rect x="393.25" y="394" width="3.5" height="28" rx="1.75" fill="#FFFFFF"/>
+
+    <text x="836" y="413" text-anchor="end" class="num">
+      <tspan fill="#FBBF24" font-size="15.5" font-weight="700">~250</tspan><tspan fill="#8A9BB3" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="396" width="68" height="24" rx="12" fill="#F59E0B" fill-opacity="0.08" stroke="#F59E0B" stroke-opacity="0.22" stroke-width="1"/>
+    <text x="890" y="412" text-anchor="middle" fill="#F59E0B" font-size="12" font-weight="700" class="num">8.3×</text>
+  </g>
+
+  <!-- Baseline Divider -->
+  <line x1="36" y1="434.5" x2="924" y2="434.5" stroke="#222D40" stroke-width="1" stroke-dasharray="4 4"/>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 7: Xbox 360 (2005) Baseline — 30 FPS (21px) -->
+  <!-- ===================================================================== -->
+  <g class="font-ui">
+    <text x="36" y="462" fill="#94A3B8" font-size="13.5" font-weight="600">Xbox 360 (2005)</text>
+    <text x="36" y="477" fill="#64748B" font-size="11" class="num">Original target  ·  33.3 ms</text>
+
+    <rect x="220" y="453" width="490" height="24" rx="6" fill="#0C111B" stroke="#1B2435" stroke-width="1"/>
+    <rect x="220" y="453" width="21" height="24" rx="5" fill="url(#barBaseline)"/>
+    <rect x="220" y="453" width="21" height="24" rx="5" fill="url(#barSheen)"/>
+
+    <text x="836" y="470" text-anchor="end" class="num">
+      <tspan fill="#94A3B8" font-size="15.5" font-weight="700">30</tspan><tspan fill="#64748B" font-size="11" font-weight="600"> FPS</tspan>
+    </text>
+    <rect x="856" y="453" width="68" height="24" rx="12" fill="#17202F" stroke="#273247" stroke-width="1"/>
+    <text x="890" y="469" text-anchor="middle" fill="#64748B" font-size="12" font-weight="600" class="num">1.0×</text>
+  </g>
+
+  <!-- X-Axis Scale Labels -->
+  <g class="font-ui num" fill="#64748B" font-size="11" font-weight="500" text-anchor="middle">
+    <text x="220" y="506">0</text>
+    <text x="290" y="506">100</text>
+    <text x="360" y="506">200</text>
+    <text x="430" y="506">300</text>
+    <text x="500" y="506">400</text>
+    <text x="570" y="506">500</text>
+    <text x="640" y="506">600</text>
+    <text x="710" y="506">700</text>
+    <text x="730" y="506" text-anchor="start" fill="#64748B" font-size="10" font-weight="700" letter-spacing="0.8">FPS</text>
+  </g>
+
+  <!-- Footer Divider -->
+  <line x1="36" y1="521" x2="924" y2="521" stroke="#1A2232" stroke-width="1"/>
+
+  <!-- Footer Telemetry Strip -->
+  <g class="font-ui" font-size="11.5">
+    <circle cx="40" cy="541.5" r="3" fill="#34D399"/>
+    <text x="50" y="545.5">
+      <tspan fill="#CBD5E1" font-weight="600">Warm shader cache</tspan><tspan fill="#6E8099"> · 0 translation stutters</tspan>
+    </text>
+
+    <circle cx="326" cy="541.5" r="3" fill="#F59E0B"/>
+    <text x="336" y="545.5" class="num">
+      <tspan fill="#CBD5E1" font-weight="600">1.56–1.59 GB</tspan><tspan fill="#6E8099"> peak RAM</tspan>
+    </text>
+
+    <circle cx="526" cy="541.5" r="3" fill="#38BDF8"/>
+    <text x="536" y="545.5" class="num">
+      <tspan fill="#CBD5E1" font-weight="600">~2.0–2.3 s</tspan><tspan fill="#6E8099"> startup to menu</tspan>
+    </text>
+
+    <text x="924" y="545.5" text-anchor="end" fill="#5A6B84" font-size="11">
+      Default PC preset · Unlimited cap
+    </text>
+  </g>
 </svg>
