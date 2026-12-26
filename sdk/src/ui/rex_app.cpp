@@ -382,8 +382,23 @@ bool ReXApp::SetupPresentation() {
   if (config_.graphics) {
     X_STATUS status = config_.graphics->SetupPresentation(&app_context());
     if (XFAILED(status)) {
-      REXLOG_ERROR("Graphics presentation setup failed: {:08X}", status);
-      return false;
+#if REX_PLATFORM_WIN32 && REX_HAS_D3D12
+      REXLOG_WARN("Primary graphics presentation failed ({:08X}); attempting automatic D3D12 fallback...",
+                  status);
+      config_.graphics.reset();
+      auto fallback = rex::system::LoadGpuPlugin(
+          config_.gpu_plugin.empty() ? std::string_view("xenos") : std::string_view(config_.gpu_plugin),
+          "d3d12");
+      if (fallback && XSUCCEEDED(fallback->SetupPresentation(&app_context()))) {
+        REXLOG_INFO("Automatic D3D12 graphics backend fallback succeeded.");
+        config_.graphics = std::move(fallback);
+        status = X_STATUS_SUCCESS;
+      }
+#endif
+      if (XFAILED(status)) {
+        REXLOG_ERROR("Graphics presentation setup failed: {:08X}", status);
+        return false;
+      }
     }
   }
 

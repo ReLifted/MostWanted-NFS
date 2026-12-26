@@ -134,12 +134,18 @@ if(NOT REXGLUE_PLATFORM_SWITCH)
 endif()
 target_link_libraries(rexui PRIVATE utf8cpp)
 
+if(NOT REXGLUE_PLATFORM_SWITCH AND (REXGLUE_USE_VULKAN OR REXGLUE_USE_D3D12))
+    # Precompiled SPIR-V and DXBC shaders for AMD FidelityFX FSR1 (EASU + RCAS) and CAS
+    # are vendored in sdk/src/ui/shaders/; no external FetchContent download is needed.
+    target_compile_definitions(rexui PUBLIC REX_HAS_FIDELITYFX_SDK=1)
+endif()
+
 if(REXGLUE_FIDELITYFX_SOURCE_DIR AND EXISTS "${REXGLUE_FIDELITYFX_SOURCE_DIR}/sdk/include")
     target_include_directories(rexui PRIVATE
         "${REXGLUE_FIDELITYFX_SOURCE_DIR}/sdk/include"
         "${REXGLUE_FIDELITYFX_SOURCE_DIR}/ffx-api/include"
     )
-    target_compile_definitions(rexui PRIVATE REX_HAS_FIDELITYFX_SDK=1)
+    target_compile_definitions(rexui PUBLIC REX_HAS_FIDELITYFX_SDK=1)
 endif()
 
 set(REXUI_HAS_FIDELITYFX_RUNTIME OFF)

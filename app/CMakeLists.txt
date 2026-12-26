@@ -122,6 +122,10 @@ set(NFSMW_SOURCES
     # Internal resolution and FPS limit in the menu (F4) that work with the native renderer, with the
     # settings that have no effect taken out of the menu.
     src/nfsmw_ajustes_graficos.cpp
+    # Black Edition content unlock, Quick Race police chases, and split-screen helpers.
+    src/nfsmw_extras_contenido.cpp
+    # Native x64 binary plugin / .asi loader (data/scripts/*.asi, data/plugins/*.dll).
+    src/plugins/plugin_loader.cpp
     # Profile dump of the instrumented build for PGO (NFSMW_PGO=generar; empty otherwise).
     src/nfsmw_pgo.cpp
     # Runtime helpers (ISO, shaders, overlays F2/F4, achievements, safe mode, cheats, translations).

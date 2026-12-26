@@ -12,7 +12,10 @@
 // Disable warnings about unused parameters for kernel functions
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
+#include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <vector>
 
 #if REX_PLATFORM_MAC
 #include <sys/select.h>
@@ -37,11 +40,14 @@
 // NOTE: must be included last as it expects windows.h to already be included.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS  // inet_addr
 #include <winsock2.h>                    // NOLINT(build/include_order)
+#include <ws2tcpip.h>
 #elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/ip.h>
 #include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 namespace rex {
@@ -239,7 +245,36 @@ u32 NetDll_XNetRandom_entry(u32 caller, mapped_void buffer_ptr, u32 length) {
 }
 
 u32 NetDll_WSAStartup_entry(u32 caller, u16 version, ppc_ptr_t<X_WSADATA> data_ptr) {
-  // ReLifted offline build: never initialize host Winsock or open OS network stacks.
+  if (IsLanMultiplayerEnabled()) {
+#if REX_PLATFORM_WIN32
+    WSADATA wsaData;
+    ZeroMemory(&wsaData, sizeof(WSADATA));
+    int ret = WSAStartup(version, &wsaData);
+    if (data_ptr) {
+      auto data_out = REX_KERNEL_MEMORY()->TranslateVirtual(data_ptr.guest_address());
+      data_ptr->version = wsaData.wVersion;
+      data_ptr->version_high = wsaData.wHighVersion;
+      std::memcpy(&data_ptr->description, wsaData.szDescription, 0x100);
+      std::memcpy(&data_ptr->system_status, wsaData.szSystemStatus, 0x80);
+      data_ptr->max_sockets = wsaData.iMaxSockets;
+      data_ptr->max_udpdg = wsaData.iMaxUdpDg;
+      uint32_t vendor_ptr = memory::load_and_swap<uint32_t>(data_out + 0x190);
+      memory::store_and_swap<uint32_t>(data_out + 0x190, vendor_ptr);
+    }
+    return ret;
+#else
+    if (data_ptr) {
+      data_ptr->version = version;
+      data_ptr->version_high = 0x0202;
+      std::memset(&data_ptr->description, 0, sizeof(data_ptr->description));
+      std::memset(&data_ptr->system_status, 0, sizeof(data_ptr->system_status));
+      data_ptr->max_sockets = 100;
+      data_ptr->max_udpdg = 1024;
+    }
+    return 0;
+#endif
+  }
+  // ReLifted offline default: never initialize host Winsock or open OS network stacks.
   if (data_ptr) {
     auto data_out = REX_KERNEL_MEMORY()->TranslateVirtual(data_ptr.guest_address());
     data_ptr->version = version;
@@ -265,12 +300,55 @@ u32 NetDll_WSAGetLastError_entry() {
   return XThread::GetLastError();
 }
 
-u32 NetDll_WSARecvFrom_entry(u32 caller, u32 socket, ppc_ptr_t<XWSABUF> buffers_ptr,
+u32 NetDll_WSARecvFrom_entry(u32 caller, u32 socket_handle, ppc_ptr_t<XWSABUF> buffers_ptr,
                              u32 buffer_count, mapped_u32 num_bytes_recv, mapped_u32 flags_ptr,
                              ppc_ptr_t<XSOCKADDR_IN> from_addr,
                              ppc_ptr_t<XWSAOVERLAPPED> overlapped_ptr,
                              mapped_void completion_routine_ptr) {
-  // ReLifted offline build: complete any async event immediately and fail with WSAENETDOWN.
+  if (IsLanMultiplayerEnabled()) {
+    auto sock = REX_KERNEL_OBJECTS()->LookupObject<XSocket>(socket_handle);
+    if (!sock) {
+      XThread::SetLastError(0x2736);  // WSAENOTSOCK
+      return -1;
+    }
+    uint32_t total_cap = 0;
+    for (uint32_t i = 0; i < buffer_count; ++i) total_cap += buffers_ptr[i].len;
+    std::vector<uint8_t> tmp(total_cap);
+    N_XSOCKADDR_IN native_from{};
+    uint32_t from_len = sizeof(XSOCKADDR_IN);
+    const uint32_t recv_flags = flags_ptr ? uint32_t(*flags_ptr) : 0u;
+    const int received =
+        sock->RecvFrom(tmp.data(), total_cap, recv_flags, from_addr ? &native_from : nullptr,
+                       from_addr ? &from_len : nullptr);
+    if (received < 0) {
+#if REX_PLATFORM_WIN32
+      XThread::SetLastError(WSAGetLastError());
+#else
+      XThread::SetLastError(0x2733);  // WSAEWOULDBLOCK
+#endif
+      return -1;
+    }
+    uint32_t copied = 0;
+    for (uint32_t i = 0; i < buffer_count && copied < uint32_t(received); ++i) {
+      const uint32_t chunk = std::min(uint32_t(buffers_ptr[i].len), uint32_t(received) - copied);
+      std::memcpy(REX_KERNEL_MEMORY()->TranslateVirtual(buffers_ptr[i].buf_ptr),
+                  tmp.data() + copied, chunk);
+      copied += chunk;
+    }
+    if (num_bytes_recv) *num_bytes_recv = uint32_t(received);
+    if (from_addr) {
+      from_addr->sin_family = native_from.sin_family;
+      from_addr->sin_port = native_from.sin_port;
+      from_addr->sin_addr = native_from.sin_addr;
+    }
+    if (overlapped_ptr && overlapped_ptr->event_handle) {
+      if (auto evt = REX_KERNEL_OBJECTS()->LookupObject<XEvent>(overlapped_ptr->event_handle)) {
+        evt->Set(0, false);
+      }
+    }
+    return 0;
+  }
+  // ReLifted offline default: complete any async event immediately and fail with WSAENETDOWN.
   if (num_bytes_recv) {
     *num_bytes_recv = 0;
   }
@@ -288,7 +366,40 @@ u32 NetDll_WSASendTo_entry(u32 caller, u32 socket_handle, ppc_ptr_t<XWSABUF> buf
                            u32 num_buffers, mapped_u32 num_bytes_sent, u32 flags,
                            ppc_ptr_t<XSOCKADDR_IN> to_ptr, u32 to_len,
                            ppc_ptr_t<XWSAOVERLAPPED> overlapped, mapped_void completion_routine) {
-  // ReLifted offline build: never transmit packets; complete async event if provided.
+  if (IsLanMultiplayerEnabled()) {
+    auto sock = REX_KERNEL_OBJECTS()->LookupObject<XSocket>(socket_handle);
+    if (!sock) {
+      XThread::SetLastError(0x2736);  // WSAENOTSOCK
+      return -1;
+    }
+    std::vector<uint8_t> combined;
+    for (uint32_t i = 0; i < num_buffers; ++i) {
+      const uint32_t len = buffers[i].len;
+      const size_t off = combined.size();
+      combined.resize(off + len);
+      std::memcpy(combined.data() + off,
+                  REX_KERNEL_MEMORY()->TranslateVirtual(buffers[i].buf_ptr), len);
+    }
+    N_XSOCKADDR_IN native_to(to_ptr);
+    const int sent =
+        sock->SendTo(combined.data(), uint32_t(combined.size()), flags, &native_to, to_len);
+    if (sent < 0) {
+#if REX_PLATFORM_WIN32
+      XThread::SetLastError(WSAGetLastError());
+#else
+      XThread::SetLastError(0x2742);
+#endif
+      return -1;
+    }
+    if (num_bytes_sent) *num_bytes_sent = uint32_t(sent);
+    if (overlapped && overlapped->event_handle) {
+      if (auto evt = REX_KERNEL_OBJECTS()->LookupObject<XEvent>(overlapped->event_handle)) {
+        evt->Set(0, false);
+      }
+    }
+    return 0;
+  }
+  // ReLifted offline default: never transmit packets; complete async event if provided.
   if (num_bytes_sent) {
     *num_bytes_sent = 0;
   }
@@ -385,27 +496,46 @@ struct XnAddrStatus {
 };
 
 u32 NetDll_XNetGetTitleXnAddr_entry(u32 caller, ppc_ptr_t<XNADDR> addr_ptr) {
-  // Just return a loopback address atm.
-  addr_ptr->ina.s_addr = htonl(INADDR_LOOPBACK);
-  addr_ptr->inaOnline.s_addr = 0;
+  uint32_t local_ip_net = htonl(INADDR_LOOPBACK);
+  if (IsLanMultiplayerEnabled()) {
+    char host_name[256] = {};
+    if (::gethostname(host_name, sizeof(host_name) - 1) == 0) {
+      addrinfo hints{};
+      hints.ai_family = AF_INET;
+      addrinfo* res = nullptr;
+      if (::getaddrinfo(host_name, nullptr, &hints, &res) == 0 && res) {
+        for (addrinfo* it = res; it; it = it->ai_next) {
+          if (it->ai_family == AF_INET) {
+            const auto* sin = reinterpret_cast<const sockaddr_in*>(it->ai_addr);
+            const uint32_t ip_h = ntohl(sin->sin_addr.s_addr);
+            if (IsLanAllowedIPv4HostOrder(ip_h) && (ip_h & 0xFF000000u) != 0x7F000000u && ip_h != 0) {
+              local_ip_net = sin->sin_addr.s_addr;
+              break;
+            }
+          }
+        }
+        ::freeaddrinfo(res);
+      }
+    }
+  }
+  addr_ptr->ina.s_addr = local_ip_net;
+  addr_ptr->inaOnline.s_addr = IsLanMultiplayerEnabled() ? local_ip_net : 0;
   addr_ptr->wPortOnline = 0;
 
-  // TODO(gibbed): A proper mac address.
-  // RakNet's 360 version appears to depend on abEnet to create "random" 64-bit
-  // numbers. A zero value will cause RakPeer::Startup to fail. This causes
-  // 58411436 to crash on startup.
-  // The 360-specific code is scrubbed from the RakNet repo, but there's still
-  // traces of what it's doing which match the game code.
-  // https://github.com/facebookarchive/RakNet/blob/master/Source/RakPeer.cpp#L382
-  // https://github.com/facebookarchive/RakNet/blob/master/Source/RakPeer.cpp#L4527
-  // https://github.com/facebookarchive/RakNet/blob/master/Source/RakPeer.cpp#L4467
-  // "Mac address is a poor solution because you can't have multiple connections
-  // from the same system"
-  std::memset(addr_ptr->abEnet, 0xCC, 6);
+  // Deterministic non-zero MAC derived from local IP so peers on LAN have distinct IDs.
+  addr_ptr->abEnet[0] = 0x02;
+  addr_ptr->abEnet[1] = 0x52;
+  addr_ptr->abEnet[2] = uint8_t((local_ip_net >> 0) & 0xFF);
+  addr_ptr->abEnet[3] = uint8_t((local_ip_net >> 8) & 0xFF);
+  addr_ptr->abEnet[4] = uint8_t((local_ip_net >> 16) & 0xFF);
+  addr_ptr->abEnet[5] = uint8_t((local_ip_net >> 24) & 0xFF);
 
   std::memset(addr_ptr->abOnline, 0, 20);
 
-  // ReLifted offline build: report offline / no network address so online services do not retry.
+  if (IsLanMultiplayerEnabled()) {
+    return XnAddrStatus::XNET_GET_XNADDR_STATIC | XnAddrStatus::XNET_GET_XNADDR_ETHERNET;
+  }
+  // ReLifted offline default: report offline / no network address so online services do not retry.
   return XnAddrStatus::XNET_GET_XNADDR_NONE;
 }
 
@@ -417,12 +547,29 @@ u32 NetDll_XNetGetDebugXnAddr_entry(u32 caller, ppc_ptr_t<XNADDR> addr_ptr) {
 }
 
 u32 NetDll_XNetXnAddrToMachineId_entry(u32 caller, ppc_ptr_t<XNADDR> addr_ptr, mapped_u32 id_ptr) {
+  if (IsLanMultiplayerEnabled() && addr_ptr && id_ptr) {
+    uint64_t machine_id = 0xFA00000000000000ULL;
+    for (int i = 0; i < 6; ++i) {
+      machine_id |= (uint64_t(addr_ptr->abEnet[i]) << (i * 8));
+    }
+    auto* out = REX_KERNEL_MEMORY()->TranslateVirtual(id_ptr.guest_address());
+    memory::store_and_swap<uint64_t>(out, machine_id);
+    return 0;
+  }
   // Tell the caller we're not signed in to live (non-zero ret)
   return 1;
 }
 
 void NetDll_XNetInAddrToString_entry(u32 caller, u32 in_addr, mapped_string string_out,
                                      u32 string_size) {
+  if (IsLanMultiplayerEnabled()) {
+    const uint32_t addr = uint32_t(in_addr);
+    char buf[32] = {};
+    std::snprintf(buf, sizeof(buf), "%u.%u.%u.%u", (addr >> 24) & 0xFFu, (addr >> 16) & 0xFFu,
+                  (addr >> 8) & 0xFFu, addr & 0xFFu);
+    rex::string::copy_truncating(string_out, buf, string_size);
+    return;
+  }
   rex::string::copy_truncating(string_out, "666.666.666.666", string_size);
 }
 
@@ -430,6 +577,10 @@ void NetDll_XNetInAddrToString_entry(u32 caller, u32 in_addr, mapped_string stri
 // subsequent socket calls (like a handle to a XNet address)
 u32 NetDll_XNetXnAddrToInAddr_entry(u32 caller, ppc_ptr_t<XNADDR> xn_addr, mapped_void xid,
                                     mapped_void in_addr) {
+  if (IsLanMultiplayerEnabled() && xn_addr && in_addr) {
+    std::memcpy(in_addr, &xn_addr->ina, sizeof(uint32_t));
+    return 0;
+  }
   return 1;
 }
 
@@ -437,12 +588,22 @@ u32 NetDll_XNetXnAddrToInAddr_entry(u32 caller, ppc_ptr_t<XNADDR> xn_addr, mappe
 // FIXME: Arguments may not be correct.
 u32 NetDll_XNetInAddrToXnAddr_entry(u32 caller, mapped_void in_addr, ppc_ptr_t<XNADDR> xn_addr,
                                     mapped_void xid) {
+  if (IsLanMultiplayerEnabled() && in_addr && xn_addr) {
+    xn_addr.Zero();
+    std::memcpy(&xn_addr->ina, in_addr, sizeof(uint32_t));
+    std::memcpy(&xn_addr->inaOnline, in_addr, sizeof(uint32_t));
+    return 0;
+  }
   return 1;
 }
 
 // https://www.google.com/patents/WO2008112448A1?cl=en
 // Reserves a port for use by system link
 u32 NetDll_XNetSetSystemLinkPort_entry(u32 caller, u32 port) {
+  if (IsLanMultiplayerEnabled()) {
+    REXKRNL_INFO("[lan] XNetSetSystemLinkPort({})", port);
+    return 0;
+  }
   return 1;
 }
 
@@ -456,6 +617,11 @@ struct XEthernetStatus {
 };
 
 u32 NetDll_XNetGetEthernetLinkStatus_entry(u32 caller) {
+  if (IsLanMultiplayerEnabled()) {
+    return XEthernetStatus::XNET_ETHERNET_LINK_ACTIVE |
+           XEthernetStatus::XNET_ETHERNET_LINK_100MBPS |
+           XEthernetStatus::XNET_ETHERNET_LINK_FULL_DUPLEX;
+  }
   return 0;
 }
 
@@ -529,7 +695,19 @@ u32 NetDll_inet_addr_entry(mapped_string addr_ptr) {
 }
 
 u32 NetDll_socket_entry(u32 caller, u32 af, u32 type, u32 protocol) {
-  // ReLifted offline build: never open host OS sockets.
+  if (IsLanMultiplayerEnabled()) {
+    XSocket* sock = new XSocket(REX_KERNEL_STATE());
+    X_STATUS result = sock->Initialize(XSocket::AddressFamily(uint32_t(af)),
+                                       XSocket::Type(uint32_t(type)),
+                                       XSocket::Protocol(uint32_t(protocol)));
+    if (XFAILED(result)) {
+      sock->Release();
+      XThread::SetLastError(xboxkrnl::xeRtlNtStatusToDosError(result));
+      return -1;
+    }
+    return sock->handle();
+  }
+  // ReLifted offline default: never open host OS sockets.
   XThread::SetLastError(0x2742);  // WSAENETDOWN
   return -1;
 }

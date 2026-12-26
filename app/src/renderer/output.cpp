@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -137,10 +138,14 @@ VkPipeline Output::Pipeline(uint32_t variant) {
   if (pipeline || pipeline_failed_[variant]) {
     return pipeline;
   }
-  const VkSpecializationMapEntry entries[3] = {
-      {0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}, {2, 2 * sizeof(VkBool32), sizeof(VkBool32)}};
-  const VkBool32 values[3] = {VkBool32(variant & 1), VkBool32((variant >> 1) & 1), VkBool32((variant >> 2) & 1)};
-  const VkSpecializationInfo specialization{3, entries, sizeof(values), values};
+  const VkSpecializationMapEntry entries[4] = {
+      {0, 0, sizeof(VkBool32)},
+      {1, sizeof(VkBool32), sizeof(VkBool32)},
+      {2, 2 * sizeof(VkBool32), sizeof(VkBool32)},
+      {3, 3 * sizeof(VkBool32), sizeof(VkBool32)}};
+  const VkBool32 values[4] = {VkBool32(variant & 1), VkBool32((variant >> 1) & 1),
+                              VkBool32((variant >> 2) & 1), VkBool32((variant >> 3) & 1)};
+  const VkSpecializationInfo specialization{4, entries, sizeof(values), values};
   VkPipelineShaderStageCreateInfo stages[2]{};
   stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
   stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -268,14 +273,17 @@ VkFramebuffer Output::FramebufferFor(VkImageView view, uint64_t image_version, u
 }
 
 bool Output::Record(VkCommandBuffer commands, VkFramebuffer framebuffer, const Image& source, uint32_t width,
-                    uint32_t height) {
+                    uint32_t height, bool hdr) {
   const auto& fn = context_.fn();
   const bool fxaa = ajustes::AntialiasingFxaa();
   const float sharpness = RcasSharpness();
-  const bool rcas = sharpness > 0.0f && !fxaa;
+  // When the presenter runs full FSR1 (EASU + RCAS), skip duplicate RCAS here.
+  const bool presenter_fsr = rex::cvar::GetFlagByName("present_effect") == "fsr";
+  const bool rcas = sharpness > 0.0f && !fxaa && !presenter_fsr;
   if (!logged_effects_ || fxaa != bool(constants_[256 * 4 + 7]) || sharpness != constants_[256 * 4 + 6]) {
-    REXLOG_INFO("[renderer] output: FXAA {}, RCAS {}", fxaa ? "on" : "off",
-                rcas ? std::to_string(sharpness) : std::string(sharpness > 0.0f ? "off (FXAA wins)" : "off"));
+    REXLOG_INFO("[renderer] output: FXAA {}, RCAS {}, HDR10 {}", fxaa ? "on" : "off",
+                rcas ? std::to_string(sharpness) : std::string(sharpness > 0.0f ? "off (deferred/FXAA)" : "off"),
+                hdr ? "on" : "off");
     logged_effects_ = true;
   }
   // effects.z: RCAS sharpness; effects.w only remembers the FXAA state for the log above (the shader ignores it).
@@ -283,6 +291,14 @@ bool Output::Record(VkCommandBuffer commands, VkFramebuffer framebuffer, const I
   constants_[256 * 4 + 7] = fxaa ? 1.0f : 0.0f;
   constants_[256 * 4 + 8] = 1.0f / float(source.width);
   constants_[256 * 4 + 9] = 1.0f / float(source.height);
+  if (hdr) {
+    const float paper_white = float(std::clamp(std::atoi(rex::cvar::GetFlagByName("present_hdr_paper_white_nits").c_str()), 80, 500));
+    const float peak = float(std::clamp(std::atoi(rex::cvar::GetFlagByName("present_hdr_peak_nits").c_str()), 400, 4000));
+    constants_[256 * 4 + 12] = paper_white / 10000.0f;
+    constants_[256 * 4 + 13] = std::max(peak, paper_white) / 10000.0f;
+    constants_[256 * 4 + 14] = 0.0f;
+    constants_[256 * 4 + 15] = 0.0f;
+  }
 
   FrameRing::Allocation allocation;
   const VkDescriptorSet set = frames_.AllocateDescriptorSet(set_layout_);
@@ -316,7 +332,7 @@ bool Output::Record(VkCommandBuffer commands, VkFramebuffer framebuffer, const I
   fn.vkCmdSetViewport(commands, 0, 1, &viewport);
   const VkRect2D scissor{{0, 0}, {width, height}};
   fn.vkCmdSetScissor(commands, 0, 1, &scissor);
-  VkPipeline pipeline = Pipeline((grading_ ? 1 : 0) | (fxaa ? 2 : 0) | (rcas ? 4 : 0));
+  VkPipeline pipeline = Pipeline((grading_ ? 1 : 0) | (fxaa ? 2 : 0) | (rcas ? 4 : 0) | (hdr ? 8 : 0));
   if (!pipeline) {
     pipeline = pipelines_[0];
   }
@@ -353,13 +369,14 @@ bool Output::Present(rex::ui::Presenter* presenter, const Image& source, uint32_
   const auto start = Clock::now();
   auto mark = start;
   bool drawn = false;
+  const bool hdr = presenter->IsHdrActive();
   presenter->RefreshGuestOutput(width, height, display::aspect_width, 720, [&](rex::ui::Presenter::GuestOutputRefreshContext& base) {
     const auto entered = Clock::now();
     timing_.before_ns += ns(mark, entered);
     auto& refresh = static_cast<VulkanPresenter::VulkanGuestOutputRefreshContext&>(base);
     const VkCommandBuffer commands = frames_.Commands();
     const VkFramebuffer framebuffer = FramebufferFor(refresh.image_view(), refresh.image_version(), width, height);
-    const bool recorded = commands && framebuffer && Record(commands, framebuffer, source, width, height);
+    const bool recorded = commands && framebuffer && Record(commands, framebuffer, source, width, height, hdr);
     const auto record_end = Clock::now();
     timing_.record_ns += ns(entered, record_end);
     mark = record_end;

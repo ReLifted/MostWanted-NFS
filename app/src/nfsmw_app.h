@@ -14,7 +14,9 @@
 #include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/logging.h>
 #include <rex/rex_app.h>
+#include <rex/system/gpu_plugin.h>
 #include <rex/ui/keybinds.h>
+#include <rex/ui/presenter.h>
 #include <rex/ui/overlay/debug_overlay.h>
 #include <rex/system/kernel_state.h>  // VIGILANTE DE CUELGUES
 #include <rex/system/xthread.h>       // VIGILANTE DE CUELGUES
@@ -35,6 +37,7 @@
 #endif
 #include "nfsmw_ajustes_graficos.h"
 #include "nfsmw_entorno_mesa.h"
+#include "nfsmw_extras_contenido.h"
 #include "nfsmw_monitor_sistema.h"
 #include "nfsmw_nativo_sistema.h"
 #include "nfsmw_perfil_pc.h"
@@ -42,6 +45,7 @@
 #include "nfsmw_tactil.h"
 #include "nfsmw_video_nativo.h"  // HANG WATCHDOG - cutscene frames with FFmpeg
 #include "edicion.h"
+#include "plugins/plugin_loader.h"
 #include "lanzador/idioma.h"
 #include "lanzador/lanzador.h"
 #include "lanzador/logros.h"
@@ -67,8 +71,15 @@ class NfsmwApp : public rex::ReXApp {
   //  ReXApp::SetupPresentation only loads it if config.graphics is empty.
   // ==========================================================================
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    if (nfsmw::nativo::Activo()) {
+    const std::string backend = nfsmw::nativo::BackendGrafico();
+    if (backend == "vulkan") {
       config.graphics = nfsmw::nativo::CrearSistemaGrafico();
+    } else if (backend == "d3d12") {
+      REXLOG_INFO("[graficos] iniciando backend alternativo Direct3D 12 (rexgpu-xenos)");
+      config.graphics = rex::system::LoadGpuPlugin("xenos", "d3d12");
+    } else if (backend == "vulkan_xenos") {
+      REXLOG_INFO("[graficos] iniciando backend Xenos Vulkan (rexgpu-xenos)");
+      config.graphics = rex::system::LoadGpuPlugin("xenos", "vulkan");
     }
     // Automated tests: virtual gamepad if nfsmw_prueba_botones has a script.
     nfsmw::prueba::EnvolverEntrada(config);
@@ -381,6 +392,24 @@ class NfsmwApp : public rex::ReXApp {
     // Trucos activados en el lanzador (nfsmw_trucos.txt).
     nfsmw::trucos::Arrancar(runtime() ? runtime()->memory() : nullptr);
 
+    // Black Edition unlock & Quick Race police chases.
+    nfsmw::extras::Iniciar(runtime() ? runtime()->memory() : nullptr);
+
+    // Optional native x64 binary plugins (.asi / .dll).
+    nfsmw::plugins::LoadAll(runtime());
+
+    // Live presenter reload when spatial upscaling (FSR1/CAS/Bilinear) or sharpness changes.
+    auto reload_presenter = [this](std::string_view, std::string_view) {
+      app_context().CallInUIThreadDeferred([this]() {
+        if (!juego_en_marcha_ || !runtime() || !runtime()->graphics_system()) return;
+        if (auto* presenter = runtime()->graphics_system()->presenter()) {
+          presenter->ReloadGuestOutputPaintConfigFromUIThread();
+        }
+      });
+    };
+    rex::cvar::RegisterChangeCallback("present_effect", reload_presenter);
+    rex::cvar::RegisterChangeCallback("present_fsr_sharpness_reduction", reload_presenter);
+
     juego_en_marcha_ = true;
   }
 
@@ -412,9 +441,12 @@ class NfsmwApp : public rex::ReXApp {
     rex::audio::SetFocusMuted(false);
     rex::cvar::UnregisterChangeCallbacks("nfsmw_mostrar_fps");
     rex::cvar::UnregisterChangeCallbacks("nfsmw_mostrar_controles");
+    rex::cvar::UnregisterChangeCallbacks("present_effect");
+    rex::cvar::UnregisterChangeCallbacks("present_fsr_sharpness_reduction");
     rex::ui::UnregisterBind("bind_controles");
     controls_overlay_.reset();
     live_settings_.reset();
+    nfsmw::plugins::ShutdownAll();
     nfsmw::trucos::Parar();
     nfsmw::perfil_pc::Parar();
     PararVigilante();

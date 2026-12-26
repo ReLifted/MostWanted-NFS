@@ -15,6 +15,31 @@
 #include <string>
 #include <vector>
 
+REXCVAR_DEFINE_STRING(nfsmw_backend_grafico, "vulkan", "Graficos",
+                      "Backend grafico en Windows: vulkan (renderizador Vulkan 1.1 nativo, recomendado), "
+                      "d3d12 (Direct3D 12 alternativo si Vulkan falla), o vulkan_xenos (plugin Xenos Vulkan). "
+                      "Se aplica al reiniciar")
+    .allowed({"vulkan", "d3d12", "vulkan_xenos"})
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_STRING(nfsmw_escalado, "bilinear", "Graficos",
+                      "Reescalado espacial a la resolucion del monitor: bilinear (estandar), "
+                      "cas (AMD FidelityFX CAS), o fsr (AMD FidelityFX FSR1 EASU + RCAS completo). En vivo")
+    .allowed({"bilinear", "cas", "fsr"});
+
+REXCVAR_DEFINE_BOOL(nfsmw_hdr, false, "Graficos",
+                    "Salida HDR10 nativa (BT.2020 ST.2084 PQ) en pantallas compatibles (Vulkan y D3D12). "
+                    "Vuelve automaticamente a SDR si la pantalla no expone HDR10. Se aplica al reiniciar")
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_INT32(nfsmw_hdr_paper_white, 200, "Graficos",
+                     "Brillo de blanco de referencia HDR en nits (80-500)")
+    .range(80, 500);
+
+REXCVAR_DEFINE_INT32(nfsmw_hdr_peak_nits, 1000, "Graficos",
+                     "Pico maximo de brillo de la pantalla HDR en nits (400-4000)")
+    .range(400, 4000);
+
 REXCVAR_DEFINE_STRING(nfsmw_resolucion_interna, "automatico", "Graficos",
                       "Resolucion a la que dibuja el juego. automatico: 1920x1080 en sobremesa y 1280x720 en "
                       "portatil, cambiando en marcha al meter y sacar la consola de la base Y siguiendo tambien a "
@@ -330,6 +355,16 @@ void AplicarAjustesGraficos() {
     REXLOG_INFO("[ajustes] sincronizacion vertical: {} ({})", sincronizacion, sync_efectiva);
   }
   Poner("resolution", "");  // empty preset: the width and height above apply
+  // Spatial upscaling (FSR1 EASU+RCAS / CAS / Bilinear) and HDR10 presenter settings.
+  Poner("present_effect", REXCVAR_GET(nfsmw_escalado));
+  {
+    const std::string rcas = rex::cvar::GetFlagByName("nfsmw_rcas");
+    const std::string stops = rcas == "alto" ? "0.2" : rcas == "medio" ? "0.5" : rcas == "bajo" ? "1.0" : "2.0";
+    Poner("present_fsr_sharpness_reduction", stops);
+  }
+  Poner("present_hdr", REXCVAR_GET(nfsmw_hdr) ? "true" : "false");
+  Poner("present_hdr_paper_white_nits", std::to_string(REXCVAR_GET(nfsmw_hdr_paper_white)));
+  Poner("present_hdr_peak_nits", std::to_string(REXCVAR_GET(nfsmw_hdr_peak_nits)));
   const std::string limite = REXCVAR_GET(nfsmw_limite_fps);
   Poner("video_mode_refresh_rate", limite == "30" ? "30" : limite == "144" ? "144" : limite == "120" ? "120" : limite == "ilimitado" ? "1000" : "60");
   REXLOG_INFO("[ajustes] resolucion interna {} ({}) y limite de FPS {}: modo de video {}x{} a {} Hz", resolucion,
@@ -489,6 +524,27 @@ void VigilarAjustesEnVivo() {
   g_aspecto.store(ModoAspecto(rex::cvar::GetFlagByName("nfsmw_aspecto")), std::memory_order_relaxed);
   rex::cvar::RegisterChangeCallback("nfsmw_aspecto", [](std::string_view, std::string_view valor) {
     g_aspecto.store(ModoAspecto(valor), std::memory_order_relaxed);
+  });
+  rex::cvar::RegisterChangeCallback("nfsmw_escalado", [](std::string_view, std::string_view valor) {
+    if (rex::cvar::GetFlagInfo("present_effect") != nullptr) {
+      rex::cvar::SetFlagByName("present_effect", std::string(valor));
+    }
+  });
+  rex::cvar::RegisterChangeCallback("nfsmw_rcas", [](std::string_view, std::string_view valor) {
+    if (rex::cvar::GetFlagInfo("present_fsr_sharpness_reduction") != nullptr) {
+      const char* stops = valor == "alto" ? "0.2" : valor == "medio" ? "0.5" : valor == "bajo" ? "1.0" : "2.0";
+      rex::cvar::SetFlagByName("present_fsr_sharpness_reduction", stops);
+    }
+  });
+  rex::cvar::RegisterChangeCallback("nfsmw_hdr_paper_white", [](std::string_view, std::string_view valor) {
+    if (rex::cvar::GetFlagInfo("present_hdr_paper_white_nits") != nullptr) {
+      rex::cvar::SetFlagByName("present_hdr_paper_white_nits", std::string(valor));
+    }
+  });
+  rex::cvar::RegisterChangeCallback("nfsmw_hdr_peak_nits", [](std::string_view, std::string_view valor) {
+    if (rex::cvar::GetFlagInfo("present_hdr_peak_nits") != nullptr) {
+      rex::cvar::SetFlagByName("present_hdr_peak_nits", std::string(valor));
+    }
   });
 }
 

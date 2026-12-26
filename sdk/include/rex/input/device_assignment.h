@@ -29,13 +29,18 @@ class DeviceAssignment {
 };
 
 /// Device ordinal N feeds guest user N. Synthetic devices feed user 0.
+/// When nfsmw_jugador2 = "mando1", synthetic devices (keyboard/mouse) feed user 0
+/// and physical devices shift by +1 (first gamepad feeds user 1 for 2P split-screen).
 class SlotAssignment final : public DeviceAssignment {
  public:
   void OnDevicesChanged(const std::vector<DeviceInfo>& devices) override;
   void DevicesForUser(uint32_t user_index, std::vector<DeviceId>& out) const override;
 
  private:
-  std::vector<std::vector<DeviceId>> users_ = std::vector<std::vector<DeviceId>>(kMaxGuestUsers);
+  void Rebuild(bool shift_pad_to_p2) const;
+  std::vector<DeviceInfo> last_devices_;
+  mutable bool last_shift_pad_to_p2_ = false;
+  mutable std::vector<std::vector<DeviceId>> users_ = std::vector<std::vector<DeviceId>>(kMaxGuestUsers);
 };
 
 /// Every device feeds guest user 0. Users 1 and up report not connected. For

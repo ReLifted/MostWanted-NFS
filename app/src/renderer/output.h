@@ -56,9 +56,9 @@ class Output {
   Timing TakeTiming() { return std::exchange(timing_, Timing{}); }
 
  private:
-  static constexpr uint32_t kVariants = 8;  // grading (1), FXAA (2), RCAS (4): the shader's constants
-  // std140 layout of shaders/output.frag's Constants: ramp[256], grading, effects, texel.
-  static constexpr size_t kConstantFloats = 256 * 4 + 3 * 4;
+  static constexpr uint32_t kVariants = 16;  // grading (1), FXAA (2), RCAS (4), HDR10 (8)
+  // std140 layout of shaders/output.frag's Constants: ramp[256], grading, effects, texel, hdr_params.
+  static constexpr size_t kConstantFloats = 256 * 4 + 4 * 4;
 
   struct Framebuffer {
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
@@ -70,7 +70,7 @@ class Output {
   VkFramebuffer FramebufferFor(VkImageView view, uint64_t image_version, uint32_t width, uint32_t height);
   void UpdateRampTable();
   bool Record(VkCommandBuffer commands, VkFramebuffer framebuffer, const Image& source, uint32_t width,
-              uint32_t height);
+              uint32_t height, bool hdr);
 
   const VulkanContext& context_;
   FrameRing& frames_;

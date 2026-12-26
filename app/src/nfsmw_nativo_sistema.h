@@ -7,13 +7,18 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include <rex/system/interfaces/graphics.h>
 
 namespace nfsmw::nativo {
 
-// Always true: the native path is the only one (the Xenos emulation is no longer offered).
+// True when the native Vulkan 1.1 renderer is selected (nfsmw_backend_grafico == "vulkan").
+// False when using the Xenos GPU plugin (e.g. D3D12 fallback or vulkan_xenos).
 bool Activo();
+
+// Selected graphics backend: "vulkan" (default native Vulkan 1.1), "d3d12", or "vulkan_xenos".
+std::string BackendGrafico();
 
 // Ring thread progress, for the game's D3D waits (nfsmw_espera_anillo.cpp): it increases every time
 // the ring thread returns the read pointer or delivers an interrupt.

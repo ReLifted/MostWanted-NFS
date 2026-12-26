@@ -81,7 +81,7 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 | Feature | Details |
 | --- | --- |
 | **Native Performance** | Ahead-of-time PowerPC-to-C++ recompilation with native Vulkan 1.1 rendering; **Unlimited FPS** enabled by default (250–420 FPS in gameplay, 480–700 FPS in menus on mid-range hardware). |
-| **Modern Display Support** | Auto native resolution, 1080p/1440p/4K rendering, MSAA, fullscreen/borderless/windowed live switching, custom FOV, 21:9 & 32:9 ultrawide driving, and 8 real-time color grading sliders. |
+| **Modern Display Support** | Auto native resolution, 1080p/1440p/4K rendering, MSAA, **AMD FSR1 (EASU + RCAS) & CAS spatial upscaling**, **native HDR10 (BT.2020 PQ)** on Vulkan & D3D12, **Direct3D 12 alternative backend + auto-fallback**, fullscreen/borderless/windowed live switching, custom FOV, 21:9 & 32:9 ultrawide driving, and 8 real-time color grading sliders. |
 | **Shared ReLifted Launcher** | Open Most Wanted from the same library as other ReLifted games, configure display settings, select a save slot and manage artwork. |
 | **Original game launcher (6 languages)** | Configure graphics, keyboard/gamepad/wheel mappings, audio devices, save profiles, cheats, and diagnostics before launching—in English, Spanish, Portuguese, German, Italian, or French. |
 | **Xbox 360 Achievements** | Dedicated **Achievements** tab in the launcher and in-game **`F7`** overlay with official icons, Blacklist `#15`–`#1` progress tracking, Gamerscore, unlock timestamps, and local offline persistence. |
@@ -160,7 +160,8 @@ Use `-Source <path>` to override the configured ISO or folder. Each edition uses
 - **4K Rendering:** Uses a 1920 × 1080 guest allocation and renders at 2× width and height in Vulkan. High MSAA settings significantly increase VRAM usage.
 - **Ultrawide (21:9 / 32:9):** Aspect ratio is independent of internal resolution. Menus remain 16:9 while driving expands the camera to fill ultrawide monitors with centered HUD instruments.
 - **High Refresh & FOV:** 21:9, 32:9, custom FOV, and uncapped/high-refresh modes (120 / 144 / Unlimited FPS) are active by default or selectable in Graphics; switch back to 16:9, 100% FOV, and 60 FPS for the classic baseline experience.
-- **Local Mods:** Opt-in via **Settings**; mirror original disc paths inside `data/mods/` to replace BIN, WMV, MUS, or ABK assets without touching your ISO or saves.
+- **Local Mods & Native x64 Plugins:** Opt-in via **Settings**; mirror original disc paths inside `data/mods/` to replace BIN, WMV, MUS, or ABK assets without touching your ISO or saves, or place native Windows x64 `.asi`/`.dll` plugins in `data/scripts/` / `data/plugins/` with `nfsmw_plugins = true` (see [docs/plugin-sdk.md](docs/plugin-sdk.md)).
+- **Content Extras, Split-Screen & Opt-in LAN:** Live `F4` toggles for **Black Edition content** (bonus cars and challenges), **Quick Race police chases**, **2-player Split-Screen** (automatic Player 2 sign-in + `Keyboard P1 + Gamepad P2` or dual-gamepad routing), and opt-in **local LAN multiplayer** (`nfsmw_lan = true`, strictly restricted to private/loopback/broadcast LAN subnets; 100% offline by default).
 - **Cheats & AI Assist:** `data/nfsmw_trucos.txt` supports custom memory cheats; PAL Europe also includes two optional AI driver presets (disabled by default).
 
 ---

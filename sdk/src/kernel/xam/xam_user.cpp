@@ -15,10 +15,13 @@
 #include <cstring>
 
 #include <rex/cvar.h>
+#include <rex/input/input.h>
+#include <rex/input/input_system.h>
 #include <rex/kernel/xam/private.h>
 #include <rex/logging.h>
 #include <rex/math.h>
 #include <rex/hook.h>
+#include <rex/runtime.h>
 #include <rex/types.h>
 #include <rex/string.h>
 #include <rex/system/kernel_state.h>
@@ -29,12 +32,38 @@
 #include <rex/system/xtypes.h>
 
 REXCVAR_DEFINE_UINT32(user_language, 1, "Kernel", "User's language ID");
+REXCVAR_DEFINE_BOOL(splitscreen_auto_signin_p2, true, "Input",
+                    "Sign in a local Player 2 guest profile automatically when a second controller is active");
 
 namespace rex {
 namespace kernel {
 namespace xam {
 using namespace rex::system;
 using namespace rex::system::xam;
+
+namespace {
+
+bool IsLocalGuestPlayerActive(uint32_t user_index) {
+  if (user_index != 1) return false;
+  if (!REXCVAR_GET(splitscreen_auto_signin_p2)) return false;
+  if (rex::cvar::GetFlagByName("nfsmw_jugador2") == "mando1") return true;
+  auto* rt = rex::Runtime::instance();
+  if (!rt || !rt->input_system()) return false;
+  auto* input_sys = static_cast<rex::input::InputSystem*>(rt->input_system());
+  rex::input::X_INPUT_CAPABILITIES caps{};
+  return input_sys->GetCapabilities(1, 0, &caps) == X_ERROR_SUCCESS;
+}
+
+uint64_t GuestPlayerXuid(uint32_t user_index) {
+  const auto& user_profile = REX_KERNEL_STATE()->user_profile();
+  return user_profile->xuid() + uint64_t(user_index);
+}
+
+std::string GuestPlayerName(uint32_t user_index) {
+  return "Player " + std::to_string(user_index + 1);
+}
+
+}  // namespace
 
 i32 XamUserGetXUID_entry(u32 user_index, u32 type_mask, mapped_u64 xuid_ptr) {
   assert_true(type_mask == 1 || type_mask == 2 || type_mask == 3 || type_mask == 4 ||
@@ -57,6 +86,9 @@ i32 XamUserGetXUID_entry(u32 user_index, u32 type_mask, mapped_u64 xuid_ptr) {
         xuid = user_profile->xuid();
         result = X_E_SUCCESS;
       }
+    } else if (IsLocalGuestPlayerActive(user_index)) {
+      xuid = GuestPlayerXuid(user_index);
+      result = X_E_SUCCESS;
     }
   } else {
     result = X_E_INVALIDARG;
@@ -71,6 +103,8 @@ u32 XamUserGetSigninState_entry(u32 user_index) {
     if (user_index == 0) {
       const auto& user_profile = REX_KERNEL_STATE()->user_profile();
       signin_state = user_profile->signin_state();
+    } else if (IsLocalGuestPlayerActive(user_index)) {
+      signin_state = 1;  // eXUserSigninState_SignedInLocally
     }
   }
   return signin_state;
@@ -93,7 +127,13 @@ i32 XamUserGetSigninInfo_entry(u32 user_index, u32 flags, ppc_ptr_t<X_USER_SIGNI
 
   std::memset(info, 0, sizeof(X_USER_SIGNIN_INFO));
   if (user_index) {
-    return X_E_NO_SUCH_USER;
+    if (!IsLocalGuestPlayerActive(user_index)) {
+      return X_E_NO_SUCH_USER;
+    }
+    info->xuid = GuestPlayerXuid(user_index);
+    info->signin_state = 1;
+    rex::string::copy_truncating(info->name, GuestPlayerName(user_index), rex::countof(info->name));
+    return X_E_SUCCESS;
   }
 
   const auto& user_profile = REX_KERNEL_STATE()->user_profile();
@@ -109,7 +149,12 @@ u32 XamUserGetName_entry(u32 user_index, mapped_string buffer, u32 buffer_len) {
   }
 
   if (user_index) {
-    return X_E_NO_SUCH_USER;
+    if (!IsLocalGuestPlayerActive(user_index)) {
+      return X_E_NO_SUCH_USER;
+    }
+    rex::string::copy_truncating(buffer, GuestPlayerName(user_index),
+                                 std::min(buffer_len, uint32_t(16)));
+    return X_E_SUCCESS;
   }
 
   const auto& user_profile = REX_KERNEL_STATE()->user_profile();
@@ -123,12 +168,17 @@ u32 XamUserGetGamerTag_entry(u32 user_index, mapped_wstring buffer, u32 buffer_l
     return X_E_INVALIDARG;
   }
 
-  if (user_index) {
-    return X_E_NO_SUCH_USER;
-  }
-
   if (!buffer || buffer_len < 16) {
     return X_E_INVALIDARG;
+  }
+
+  if (user_index) {
+    if (!IsLocalGuestPlayerActive(user_index)) {
+      return X_E_NO_SUCH_USER;
+    }
+    auto guest_name = rex::string::to_utf16(GuestPlayerName(user_index));
+    rex::string::copy_and_swap_truncating(buffer, guest_name, std::min(buffer_len, uint32_t(16)));
+    return X_E_SUCCESS;
   }
 
   const auto& user_profile = REX_KERNEL_STATE()->user_profile();

@@ -139,6 +139,14 @@ int Detectar() {
 void AplicarModoSeguro() {
   static constexpr std::pair<const char*, const char*> kSeguro[] = {
       {"vulkan_device", "-1"},
+      {"nfsmw_backend_grafico", "vulkan"},
+      {"nfsmw_escalado", "bilinear"},
+      {"nfsmw_hdr", "false"},
+      {"nfsmw_plugins", "false"},
+      {"nfsmw_lan", "false"},
+      {"nfsmw_black_edition", "false"},
+      {"nfsmw_policia_carrera_rapida", "false"},
+      {"nfsmw_jugador2", "auto"},
       {"monitor", "0"}, {"window_width", "0"}, {"window_height", "0"}, {"window_borderless", "false"},
       {"nfsmw_aspecto", "16:9"}, {"nfsmw_fov", "100"}, {"nfsmw_mods", "false"},
       {"nfsmw_eu_assist", "off"}, {"audio_output", ""},

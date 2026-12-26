@@ -14,7 +14,9 @@
 
 #include "../nfsmw_nativo_ganchos.h"
 #include "../nfsmw_ajustes_graficos.h"
+#include "../nfsmw_extras_contenido.h"
 #include "../nfsmw_nativo_shaders.h"
+#include "../plugins/plugin_loader.h"
 
 #include <rex/cvar.h>
 #include <rex/input/mnk/mnk_input_driver.h>
@@ -77,6 +79,7 @@ class VulkanRenderer final : public nativo::DestinosNativos {
  public:
   VulkanRenderer(std::unique_ptr<VulkanContext> context, rex::memory::Memory* memory)
       : context_(std::move(context)),
+        guest_base_(memory ? memory->virtual_membase() : nullptr),
         frames_(*context_),
         render_targets_(*context_, frames_, memory),
         textures_(*context_, frames_, memory, render_targets_),
@@ -162,8 +165,11 @@ class VulkanRenderer final : public nativo::DestinosNativos {
     const uint64_t present_ns = Nanoseconds(present_start, Clock::now());
     frame_.present_ns += present_ns;
     report_.submit_ns += present_ns;
-    display::NextFrame(ajustes::AspectoSeleccionado(),
-                       rex::input::mnk::GetInputContext() == rex::input::mnk::InputContext::kDriving);
+    display::NextFrame(
+        ajustes::AspectoSeleccionado(),
+        rex::input::mnk::GetInputContext() == rex::input::mnk::InputContext::kDriving &&
+            !nfsmw::extras::EnPantallaDividida(guest_base_));
+    nfsmw::plugins::TickFrame(presented_);
     draws_.FrameSubmitted();
     textures_.EndFrame();
     StartMaintenance();
@@ -535,6 +541,7 @@ class VulkanRenderer final : public nativo::DestinosNativos {
   };
 
   std::unique_ptr<VulkanContext> context_;
+  const uint8_t* guest_base_ = nullptr;
   FrameRing frames_;
   RenderTargets render_targets_;
   TextureCache textures_;

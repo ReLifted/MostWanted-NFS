@@ -308,8 +308,8 @@ std::filesystem::path CarpetaGuardada(const std::filesystem::path& por_defecto) 
 void LiveSettings::OnDraw(ImGuiIO& io) {
   g_escala = std::clamp(io.DisplaySize.y / 900.f, .75f, 1.6f);
   ImGui::SetNextWindowPos({io.DisplaySize.x - S(18), S(18)}, ImGuiCond_Appearing, {1, 0});
-  const float alto = Cv("nfsmw_posproceso") == "personalizado" ? 830.f : 500.f;
-  ImGui::SetNextWindowSize({std::min(S(660), io.DisplaySize.x * .95f), std::min(S(alto), io.DisplaySize.y * .92f)});
+  const float alto = Cv("nfsmw_posproceso") == "personalizado" ? 960.f : 720.f;
+  ImGui::SetNextWindowSize({std::min(S(680), io.DisplaySize.x * .95f), std::min(S(alto), io.DisplaySize.y * .92f)});
   ImGui::PushStyleColor(ImGuiCol_TitleBg, kCampo);
   ImGui::PushStyleColor(ImGuiCol_TitleBgActive, kHover);
   ImGui::PushStyleColor(ImGuiCol_Border, kBorde);
@@ -335,10 +335,31 @@ void LiveSettings::OnDraw(ImGuiIO& io) {
     Porcentaje(T("fov"), "nfsmw_fov", 75, 135);
     ImGui::Separator();
     SegCvar(T("graf.aa"), "nfsmw_antialiasing", {{"@val.apagado", "apagado"}, {"FXAA", "fxaa"}});
+    SegCvar(T("graf.escalado"), "nfsmw_escalado", {{"Bilinear", "bilinear"}, {"AMD CAS", "cas"}, {"FSR 1", "fsr"}});
     SegCvar(T("graf.fsr"), "nfsmw_rcas",
             {{"@val.apagado", "apagado"}, {"@val.baja", "bajo"}, {"@val.media", "medio"}, {"@val.alta", "alto"}});
+    SegCvar(T("graf.backend"), "nfsmw_backend_grafico",
+            {{"Vulkan 1.1", "vulkan"}, {"Direct3D 12", "d3d12"}});
+    BoolCvar(T("graf.hdr"), "nfsmw_hdr");
+    if (Cv("nfsmw_hdr") == "true") {
+      int pw = std::atoi(Cv("nfsmw_hdr_paper_white").c_str());
+      ImGui::SetNextItemWidth(Fila(T("graf.hdr_paper")));
+      if (ImGui::SliderInt("##hdr_pw", &pw, 80, 500, "%d nits", ImGuiSliderFlags_AlwaysClamp))
+        PonerCv("nfsmw_hdr_paper_white", std::to_string(pw));
+      int peak = std::atoi(Cv("nfsmw_hdr_peak_nits").c_str());
+      ImGui::SetNextItemWidth(Fila(T("graf.hdr_peak")));
+      if (ImGui::SliderInt("##hdr_peak", &peak, 400, 4000, "%d nits", ImGuiSliderFlags_AlwaysClamp))
+        PonerCv("nfsmw_hdr_peak_nits", std::to_string(peak));
+    }
     ImGui::Separator();
     ColorSettings();
+    ImGui::Separator();
+    BoolCvar(T("extras.black_edition"), "nfsmw_black_edition");
+    BoolCvar(T("extras.policia_qr"), "nfsmw_policia_carrera_rapida");
+    SegCvar(T("extras.jugador2"), "nfsmw_jugador2",
+            {{"@extras.j2_auto", "auto"}, {"@extras.j2_mando1", "mando1"}});
+    BoolCvar(T("extras.lan"), "nfsmw_lan");
+    BoolCvar(T("extras.plugins"), "nfsmw_plugins");
     ImGui::Separator();
     if (Boton("Save settings", true, {S(180), S(38)})) rex::cvar::SaveConfig(config_);
     ImGui::PopFont();

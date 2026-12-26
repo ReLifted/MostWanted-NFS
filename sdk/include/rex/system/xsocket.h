@@ -19,6 +19,14 @@
 
 namespace rex::system {
 
+// Returns true when opt-in LAN multiplayer (nfsmw_lan) is enabled.
+// Default is false (100% offline: zero host OS sockets or Winsock initialization).
+bool IsLanMultiplayerEnabled();
+
+// Strict LAN-only IPv4 filter (host byte order): allows loopback, RFC1918 private LANs,
+// link-local, INADDR_ANY (0.0.0.0), and limited broadcast (255.255.255.255). Blocks WAN IPs.
+bool IsLanAllowedIPv4HostOrder(uint32_t ip_host_order);
+
 struct XSOCKADDR {
   rex::be<uint16_t> address_family;
   char sa_data[14];

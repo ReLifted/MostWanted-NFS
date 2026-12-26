@@ -1083,10 +1083,12 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
   if (paint_context_.vulkan_surface != VK_NULL_HANDLE) {
     VkSwapchainKHR old_swapchain = paint_context_.PrepareForSwapchainRetirement();
     bool surface_unusable;
+    bool is_hdr = false;
     paint_context_.swapchain = PaintContext::CreateSwapchainForVulkanSurface(
         vulkan_device_, paint_context_.vulkan_surface, new_surface_width, new_surface_height,
         old_swapchain, paint_context_.present_queue_family, new_swapchain_format,
-        paint_context_.swapchain_extent, paint_context_.swapchain_is_fifo, surface_unusable);
+        paint_context_.swapchain_extent, paint_context_.swapchain_is_fifo, is_hdr, surface_unusable);
+    hdr_active_.store(paint_context_.swapchain != VK_NULL_HANDLE && is_hdr, std::memory_order_relaxed);
     // Destroy the old swapchain that may be retired now.
     if (old_swapchain != VK_NULL_HANDLE) {
       dfn.vkDestroySwapchainKHR(device, old_swapchain, nullptr);
@@ -1217,10 +1219,12 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
       return SurfacePaintConnectResult::kFailure;
     }
     bool surface_unusable;
+    bool is_hdr = false;
     paint_context_.swapchain = PaintContext::CreateSwapchainForVulkanSurface(
         vulkan_device_, paint_context_.vulkan_surface, new_surface_width, new_surface_height,
         VK_NULL_HANDLE, paint_context_.present_queue_family, new_swapchain_format,
-        paint_context_.swapchain_extent, paint_context_.swapchain_is_fifo, surface_unusable);
+        paint_context_.swapchain_extent, paint_context_.swapchain_is_fifo, is_hdr, surface_unusable);
+    hdr_active_.store(paint_context_.swapchain != VK_NULL_HANDLE && is_hdr, std::memory_order_relaxed);
     if (paint_context_.swapchain == VK_NULL_HANDLE) {
       // Failed to create the swapchain for the new Vulkan surface - destroy the
       // Vulkan surface.
@@ -1536,8 +1540,9 @@ bool VulkanPresenter::RefreshGuestOutputImpl(
 VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
     const VulkanDevice* vulkan_device, VkSurfaceKHR surface, uint32_t width, uint32_t height,
     VkSwapchainKHR old_swapchain, uint32_t& present_queue_family_out, VkFormat& image_format_out,
-    VkExtent2D& image_extent_out, bool& is_fifo_out, bool& ui_surface_unusable_out) {
+    VkExtent2D& image_extent_out, bool& is_fifo_out, bool& is_hdr_out, bool& ui_surface_unusable_out) {
   ui_surface_unusable_out = false;
+  is_hdr_out = false;
 
   const VulkanInstance::Functions& ifn = vulkan_device->vulkan_instance()->functions();
   const VkPhysicalDevice physical_device = vulkan_device->physical_device();
@@ -1667,7 +1672,27 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
   static const VkFormat kFormat8888Secondary = VK_FORMAT_R8G8B8A8_UNORM;
 #endif
   VkSurfaceFormatKHR image_format;
-  if (surface_formats.empty() ||
+  const bool want_hdr = rex::cvar::GetFlagByName("present_hdr") == "true" &&
+                        vulkan_device->vulkan_instance()->extensions().ext_EXT_swapchain_colorspace;
+  bool picked_hdr = false;
+  if (want_hdr) {
+    for (const VkSurfaceFormatKHR& sf : surface_formats) {
+      if (sf.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
+          sf.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
+        image_format = sf;
+        picked_hdr = true;
+        break;
+      }
+    }
+    if (picked_hdr) {
+      REXLOG_INFO("VulkanPresenter: HDR10 (A2B10G10R10_UNORM + ST2084_EXT) swapchain selected");
+    } else {
+      REXLOG_INFO("VulkanPresenter: present_hdr requested, but display/surface does not expose HDR10 ST2084; falling back to SDR");
+    }
+  }
+  if (picked_hdr) {
+    is_hdr_out = true;
+  } else if (surface_formats.empty() ||
       (surface_formats.size() == 1 || surface_formats[0].format == VK_FORMAT_UNDEFINED)) {
     // Can choose any format if the implementation specifies only UNDEFINED.
     image_format.format = kFormat8888Primary;

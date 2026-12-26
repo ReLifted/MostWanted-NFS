@@ -387,10 +387,12 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
   if (!paint_context_.swap_chain) {
     // Create a new swap chain.
     Surface::TypeIndex surface_type = new_surface.GetType();
+    const bool want_hdr = rex::cvar::GetFlagByName("present_hdr") == "true";
+    DXGI_FORMAT chosen_format = swap_chain_format_;
     DXGI_SWAP_CHAIN_DESC1 swap_chain_desc;
     swap_chain_desc.Width = UINT(new_swap_chain_width);
     swap_chain_desc.Height = UINT(new_swap_chain_height);
-    swap_chain_desc.Format = kSwapChainFormat;
+    swap_chain_desc.Format = chosen_format;
     swap_chain_desc.Stereo = FALSE;
     swap_chain_desc.SampleDesc.Count = 1;
     swap_chain_desc.SampleDesc.Quality = 0;
@@ -444,6 +446,21 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
           "interface");
       return SurfacePaintConnectResult::kFailure;
     }
+    bool hdr_enabled = false;
+    if (want_hdr && chosen_format == kSwapChainHdrFormat) {
+      UINT color_space_support = 0;
+      if (SUCCEEDED(paint_context_.swap_chain->CheckColorSpaceSupport(
+              DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020, &color_space_support)) &&
+          (color_space_support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) &&
+          SUCCEEDED(paint_context_.swap_chain->SetColorSpace1(
+              DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020))) {
+        hdr_enabled = true;
+        REXLOG_INFO("D3D12Presenter: HDR10 (R10G10B10A2_UNORM + G2084 P2020) swap chain active");
+      } else {
+        REXLOG_INFO("D3D12Presenter: HDR10 color space unavailable on this output; continuing in 10-bit SDR");
+      }
+    }
+    hdr_active_.store(hdr_enabled, std::memory_order_relaxed);
     // From now on, in case of any failure, DestroySwapChain must be called
     // before returning.
     paint_context_.swap_chain_width = new_swap_chain_width;
@@ -472,7 +489,7 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
   rtv_desc.Texture2D.PlaneSlice = 0;
   for (uint32_t i = 0; i < PaintContext::kSwapChainBufferCount; ++i) {
     ID3D12Resource* swap_chain_buffer = paint_context_.swap_chain_buffers[i].Get();
-    rtv_desc.Format = kSwapChainFormat;
+    rtv_desc.Format = swap_chain_format_;
     device->CreateRenderTargetView(
         swap_chain_buffer, &rtv_desc,
         provider_.OffsetRTVDescriptor(rtv_heap_start, PaintContext::kRTVIndexSwapChainBuffer0 + i));
@@ -1173,6 +1190,11 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
 }
 
 bool D3D12Presenter::InitializeSurfaceIndependent() {
+  if (rex::cvar::GetFlagByName("present_hdr") == "true") {
+    swap_chain_format_ = kSwapChainHdrFormat;
+  } else {
+    swap_chain_format_ = kSwapChainFormat;
+  }
   // Check if DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING is supported.
   {
     Microsoft::WRL::ComPtr<IDXGIFactory5> dxgi_factory_5;
@@ -1426,7 +1448,7 @@ bool D3D12Presenter::InitializeSurfaceIndependent() {
       }
     }
     if (CanGuestOutputPaintEffectBeFinal(guest_output_paint_effect)) {
-      guest_output_paint_pipeline_desc.RTVFormats[0] = kSwapChainFormat;
+      guest_output_paint_pipeline_desc.RTVFormats[0] = swap_chain_format_;
       if (FAILED(device->CreateGraphicsPipelineState(
               &guest_output_paint_pipeline_desc,
               IID_PPV_ARGS(&guest_output_paint_final_pipelines_[i])))) {

@@ -8,6 +8,8 @@
 //   1, kFxaa: FXAA at normal quality before the ramp (nfsmw_antialiasing = fxaa).
 //   2, kRcas: AMD FidelityFX FSR1 RCAS sharpening before the ramp (nfsmw_rcas). Not combined with FXAA: with both,
 //      FXAA is used.
+//   3, kHdr: HDR10 output encoding (Rec.709 -> Rec.2020 + specular highlight expansion + SMPTE ST.2084 PQ OETF)
+//      into the 10-bit guest output image when the swapchain is in HDR10 ST.2084 mode.
 // Every constant comes from the uniform buffer: no push constants.
 //
 // The headers are generated with:
@@ -17,6 +19,7 @@
 layout(constant_id = 0) const bool kGrading = false;
 layout(constant_id = 1) const bool kFxaa = false;
 layout(constant_id = 2) const bool kRcas = false;
+layout(constant_id = 3) const bool kHdr = false;
 
 layout(set = 0, binding = 0) uniform sampler2D source;
 layout(set = 0, binding = 1, std140) uniform Constants {
@@ -24,6 +27,7 @@ layout(set = 0, binding = 1, std140) uniform Constants {
   vec4 grading;       // saturation, vibrance, 1 / gamma (kGrading)
   vec4 effects;       // vignette, scanlines (kGrading), RCAS sharpness as a linear factor (kRcas)
   vec4 texel;         // 1 / source width, 1 / source height
+  vec4 hdr_params;    // paper_white_nits / 10000.0, peak_nits / 10000.0, 0.0, 0.0 (kHdr)
 } constants;
 
 layout(location = 0) out vec4 color;
@@ -109,6 +113,28 @@ void main() {
       c *= 1.0 - constants.effects.y * 0.7;
     }
     c = clamp(c, 0.0, 1.0);
+  }
+  if (kHdr) {
+    // Convert SDR sRGB output to linear Rec.709, expand bright highlights smoothly up to peak_nits
+    // while anchoring diffuse white at paper_white_nits, convert to Rec.2020, and encode ST.2084 PQ.
+    vec3 lin709 = pow(clamp(c, 0.0, 1.0), vec3(2.2));
+    float paper_white = max(constants.hdr_params.x, 0.008);  // nits / 10000
+    float peak = max(constants.hdr_params.y, paper_white);
+    float max_c = max(lin709.r, max(lin709.g, lin709.b));
+    float highlight = smoothstep(0.60, 1.0, max_c);
+    float boost = mix(1.0, peak / paper_white, highlight * highlight);
+    vec3 lin2020 = mat3(
+        0.6274040, 0.0690970, 0.0163916,
+        0.3292820, 0.9195400, 0.0880132,
+        0.0433136, 0.0113612, 0.8955950) * lin709;
+    vec3 y = clamp(max(lin2020, vec3(0.0)) * paper_white * boost, vec3(0.0), vec3(peak));
+    const float m1 = 0.1593017578125;
+    const float m2 = 78.84375;
+    const float c1 = 0.8359375;
+    const float c2 = 18.8515625;
+    const float c3 = 18.6875;
+    vec3 ym = pow(y, vec3(m1));
+    c = pow((c1 + c2 * ym) / (1.0 + c3 * ym), vec3(m2));
   }
   color = vec4(c, 1.0);
 }

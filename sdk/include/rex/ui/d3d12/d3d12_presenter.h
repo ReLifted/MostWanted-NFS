@@ -51,8 +51,9 @@ class D3D12Presenter final : public Presenter {
 
   static constexpr DXGI_FORMAT kGuestOutputIntermediateFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
 
-  // The format used internally by Windows composition.
+  // The format used internally by Windows composition (SDR default).
   static constexpr DXGI_FORMAT kSwapChainFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
+  static constexpr DXGI_FORMAT kSwapChainHdrFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
 
   // The callback must use the main direct queue of the provider.
   class D3D12GuestOutputRefreshContext final : public GuestOutputRefreshContext {
@@ -86,6 +87,8 @@ class D3D12Presenter final : public Presenter {
   Surface::TypeFlags GetSupportedSurfaceTypes() const override;
 
   bool CaptureGuestOutput(RawImage& image_out) override;
+  bool IsHdrActive() const override { return hdr_active_.load(std::memory_order_relaxed); }
+  DXGI_FORMAT swap_chain_format() const { return swap_chain_format_; }
 
   void AwaitUISubmissionCompletionFromUIThread(UINT64 submission_index) {
     ui_submission_tracker_.AwaitSubmissionCompletion(submission_index);
@@ -279,6 +282,8 @@ class D3D12Presenter final : public Presenter {
   // particular on the Windows 10 version and hardware support), primarily for
   // variable refresh rate support.
   bool dxgi_supports_tearing_ = false;
+  DXGI_FORMAT swap_chain_format_ = kSwapChainFormat;
+  std::atomic<bool> hdr_active_{false};
 
   // Static objects for guest output presentation, used only when painting the
   // main target (can be destroyed only after awaiting main target usage

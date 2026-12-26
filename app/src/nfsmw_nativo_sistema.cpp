@@ -4947,7 +4947,13 @@ uint64_t SwapsNativos() {
 }
 
 // Always: the Xenos GPU emulation is no longer offered (the launcher dropped the choice).
-bool Activo() { return true; }
+std::string BackendGrafico() {
+  const std::string v = rex::cvar::GetFlagByName("nfsmw_backend_grafico");
+  if (v == "d3d12" || v == "vulkan_xenos") return v;
+  return "vulkan";
+}
+
+bool Activo() { return BackendGrafico() == "vulkan"; }
 
 std::unique_ptr<rex::system::IGraphicsSystem> CrearSistemaGrafico() {
   return std::make_unique<SistemaGraficoNativo>();

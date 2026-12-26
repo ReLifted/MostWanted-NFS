@@ -383,6 +383,9 @@ class Presenter {
   }
   // For simplicity, may be called repeatedly even if no changes have been made.
   void SetGuestOutputPaintConfigFromUIThread(const GuestOutputPaintConfig& new_config);
+  static GuestOutputPaintConfig BuildGuestOutputPaintConfigFromCVars();
+  void ReloadGuestOutputPaintConfigFromUIThread();
+  virtual bool IsHdrActive() const { return false; }
 
   void AddUIDrawerFromUIThread(UIDrawer* drawer, size_t z_order);
   void RemoveUIDrawerFromUIThread(UIDrawer* drawer);
