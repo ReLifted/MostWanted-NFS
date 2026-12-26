@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "button_prompts.h"
 #include "frame_ring.h"
 #include "guest_state.h"
 #include "render_targets.h"
@@ -96,12 +97,15 @@ class TextureCache {
     VkFormat format = VK_FORMAT_UNDEFINED;
     VkImageViewType view_type = VK_IMAGE_VIEW_TYPE_2D;
     uint32_t width = 0, height = 0, depth = 1, layers = 1, levels = 1;
+    uint32_t guest_width = 0, guest_height = 0;
     uint64_t fingerprint = 0;
     uint64_t validated_frame = UINT64_MAX;
     uint64_t changed_frame = 0;  // the last frame its data was found changed
     uint32_t uploads = 0;        // times its data was uploaded (1: only its first upload, never seen changing)
     uint64_t used_frame = 0;
     VkDeviceSize bytes = 0;
+    bool is_prompt = false;
+    PromptButton prompt_button = PromptButton::kNone;
   };
 
   static bool GetHostFormat(xenos::TextureFormat format, HostFormat& out);
@@ -125,6 +129,7 @@ class TextureCache {
   TextureBinding ResolvedCube(const xenos::xe_gpu_texture_fetch_t& fetch);
   VkSampler SamplerFor(const xenos::xe_gpu_texture_fetch_t& fetch, TextureDimension dimension);
   void DestroyTextureLater(Texture& texture);
+  void EvictPromptTextures();
   TextureBinding Placeholder(TextureDimension dimension);
   TextureBinding Lookup(const xenos::xe_gpu_texture_fetch_t& fetch, TextureDimension dimension);
 
@@ -156,6 +161,7 @@ class TextureCache {
   std::unordered_map<VkFormat, bool> usable_formats_;
   std::vector<uint8_t> compressed_;  // a level's blocks before DecodeBlocks
   VkDeviceSize total_bytes_ = 0;
+  uint32_t prompt_generation_ = 0;
   mutable Stats stats_;  // mutable: Fingerprint is const
 };
 

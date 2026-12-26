@@ -12,6 +12,7 @@
 
 #include <rex/cvar.h>
 #include <rex/input/input.h>
+#include <rex/input/input_system.h>
 #include <rex/logging.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/virtual_key.h>
@@ -320,6 +321,7 @@ void MnkInputDriver::EnumerateDevices(std::vector<DeviceInfo>& out) {
   info.id = kMnkDevice;
   info.name = "Keyboard and Mouse";
   info.synthetic = true;
+  info.prompt_device = PromptDevice::kKeyboard;
   out.push_back(info);
 }
 
@@ -647,9 +649,16 @@ void MnkInputDriver::SetKeyState(uint16_t vk, bool down) {
 void MnkInputDriver::OnKeyDown(rex::ui::KeyEvent& e) {
   if (!IsEnabled() || !has_focus_)
     return;
-  std::lock_guard lock(state_mutex_);
   uint16_t vk = static_cast<uint16_t>(e.virtual_key());
-  SetKeyState(vk, true);
+  {
+    std::lock_guard lock(state_mutex_);
+    SetKeyState(vk, true);
+  }
+  // Ignore overlay/debug hotkeys (F1..F12, PrintScreen) so opening overlays
+  // does not flip gamepad prompts to keyboard.
+  if (vk < 0x70 || vk > 0x7B) {
+    NotifyPromptDeviceActivity(PromptDevice::kKeyboard);
+  }
 }
 
 void MnkInputDriver::OnKeyUp(rex::ui::KeyEvent& e) {
@@ -663,20 +672,23 @@ void MnkInputDriver::OnKeyUp(rex::ui::KeyEvent& e) {
 void MnkInputDriver::OnMouseDown(rex::ui::MouseEvent& e) {
   if (!IsEnabled() || !has_focus_)
     return;
-  std::lock_guard lock(state_mutex_);
-  switch (e.button()) {
-    case rex::ui::MouseEvent::Button::kLeft:
-      SetKeyState(static_cast<uint16_t>(VirtualKey::kLButton), true);
-      break;
-    case rex::ui::MouseEvent::Button::kRight:
-      SetKeyState(static_cast<uint16_t>(VirtualKey::kRButton), true);
-      break;
-    case rex::ui::MouseEvent::Button::kMiddle:
-      SetKeyState(static_cast<uint16_t>(VirtualKey::kMButton), true);
-      break;
-    default:
-      break;
+  {
+    std::lock_guard lock(state_mutex_);
+    switch (e.button()) {
+      case rex::ui::MouseEvent::Button::kLeft:
+        SetKeyState(static_cast<uint16_t>(VirtualKey::kLButton), true);
+        break;
+      case rex::ui::MouseEvent::Button::kRight:
+        SetKeyState(static_cast<uint16_t>(VirtualKey::kRButton), true);
+        break;
+      case rex::ui::MouseEvent::Button::kMiddle:
+        SetKeyState(static_cast<uint16_t>(VirtualKey::kMButton), true);
+        break;
+      default:
+        break;
+    }
   }
+  NotifyPromptDeviceActivity(PromptDevice::kKeyboard);
 }
 
 void MnkInputDriver::OnMouseUp(rex::ui::MouseEvent& e) {

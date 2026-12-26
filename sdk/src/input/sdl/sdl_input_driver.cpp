@@ -303,6 +303,16 @@ void SDLInputDriver::EnumerateDevices(std::vector<DeviceInfo>& out) {
                      static_cast<int>(sizeof(guid_text)));
     info.guid = guid_text;
     info.synthetic = false;
+    info.prompt_device = PromptDevice::kXbox;
+    if (controller.sdl) {
+      const SDL_GamepadType gtype = SDL_GetGamepadType(controller.sdl);
+      if (gtype == SDL_GAMEPAD_TYPE_PS3 || gtype == SDL_GAMEPAD_TYPE_PS4 ||
+          gtype == SDL_GAMEPAD_TYPE_PS5 ||
+          SDL_GetGamepadButtonLabel(controller.sdl, SDL_GAMEPAD_BUTTON_SOUTH) ==
+              SDL_GAMEPAD_BUTTON_LABEL_CROSS) {
+        info.prompt_device = PromptDevice::kPlayStation;
+      }
+    }
     out.push_back(info);
   }
 }

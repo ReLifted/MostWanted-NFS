@@ -60,7 +60,32 @@ namespace {
 // flag and never reads this value.
 constexpr uint32_t kSyntheticOrdinal = UINT32_MAX;
 
+// Active input device tracking for player 1 on-screen button prompts.
+// -1 = unset (resolves to Keyboard when mnk_mode is active, otherwise Xbox).
+std::atomic<int> g_prompt_device{-1};
+std::atomic<uint32_t> g_prompt_device_gen{1};
+
 }  // namespace
+
+PromptDevice GetActivePromptDevice() {
+  const int v = g_prompt_device.load(std::memory_order_acquire);
+  if (v >= 0 && v <= 2) {
+    return static_cast<PromptDevice>(v);
+  }
+  return REXCVAR_GET(mnk_mode) ? PromptDevice::kKeyboard : PromptDevice::kXbox;
+}
+
+uint32_t GetPromptDeviceGeneration() {
+  return g_prompt_device_gen.load(std::memory_order_acquire);
+}
+
+void NotifyPromptDeviceActivity(PromptDevice device) {
+  const int next = static_cast<int>(device);
+  const int prev = g_prompt_device.exchange(next, std::memory_order_acq_rel);
+  if (prev != next) {
+    g_prompt_device_gen.fetch_add(1, std::memory_order_release);
+  }
+}
 
 InputSystem::InputSystem(rex::ui::Window* window) : window_(window) {}
 
@@ -276,6 +301,11 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
       continue;
     }
     active_devices_.Observe(user_index, id, state.gamepad);
+    if (user_index == 0 && !IsNeutral(state.gamepad)) {
+      if (const DeviceInfo* info = DeviceInfoFor(id)) {
+        NotifyPromptDeviceActivity(info->prompt_device);
+      }
+    }
     if (!any) {
       merged = state;
       any = true;

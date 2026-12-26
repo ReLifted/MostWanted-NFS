@@ -22,12 +22,20 @@ constexpr uint32_t kMaxGuestUsers = 4;
 /// device took the freed slot.
 enum class DeviceId : uint64_t { kInvalid = 0 };
 
+/// Input device family used to select on-screen button prompt icons.
+enum class PromptDevice : uint8_t {
+  kKeyboard = 0,
+  kXbox = 1,
+  kPlayStation = 2,
+};
+
 struct DeviceInfo {
   DeviceId id = DeviceId::kInvalid;
   uint32_t ordinal = 0;  // connection order, assigned by InputSystem
   std::string name;
   std::string guid;
   bool synthetic = false;  // keyboard/mouse emulation or the NOP stand-in
+  PromptDevice prompt_device = PromptDevice::kXbox;
 };
 
 }  // namespace rex::input

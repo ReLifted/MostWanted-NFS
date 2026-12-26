@@ -163,8 +163,8 @@ if(WIN32)
         set_source_files_properties(${NFSMW_PROPIOS} PROPERTIES COMPILE_OPTIONS "-g;-gcodeview")
         target_link_options(nfsmw PRIVATE "-g" "-Wl,/DEBUG")
     endif()
-    # Dialogo nativo de ficheros del lanzador (IFileOpenDialog) y ShellExecute (sin WinHTTP).
-    target_link_libraries(nfsmw PRIVATE ole32 shell32 uuid)
+    # Dialogo nativo de ficheros del lanzador (IFileOpenDialog), ShellExecute (sin WinHTTP) y GDI (button prompts).
+    target_link_libraries(nfsmw PRIVATE ole32 shell32 uuid gdi32 user32)
     # Full symbols (CodeView) of the native renderer in the PDB: without them the profiler only sees the public
     # symbols, and all the code in anonymous namespaces shows up under the name of the preceding public symbol.
     # Debug info only; it does not change the generated code.
@@ -248,6 +248,7 @@ if(WIN32 OR ANDROID)
     # The renderer (Vulkan 1.1, see src/renderer/README.md). It translates shaders at run time with the same
     # translator.
     target_sources(nfsmw PRIVATE
+        src/renderer/button_prompts.cpp
         src/renderer/depth_resolve.cpp
         src/renderer/draws.cpp
         src/renderer/frame_ring.cpp

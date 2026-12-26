@@ -283,6 +283,8 @@ void TextureCache::DecodeBlocks(Decode decode, const uint8_t* blocks, uint32_t b
 }
 
 bool TextureCache::Initialize() {
+  button_prompts::Initialize();
+  prompt_generation_ = button_prompts::Generation();
   // Mali and most Android GPUs have no BC textures (Vulkan's textureCompressionBC), which nearly every Xbox 360
   // texture is; creating such an image anyway is not refused by every driver, and the upload then crashes inside it.
   {
@@ -340,6 +342,8 @@ bool TextureCache::CreateTexture(Texture& texture, const xenos::xe_gpu_texture_f
   texture.format = format.format;
   texture.width = width;
   texture.height = height;
+  texture.guest_width = width;
+  texture.guest_height = height;
   texture.levels = levels;
   texture.depth = dimension == TextureDimension::k3D ? depth_or_layers : 1;
   texture.layers = dimension == TextureDimension::k3D ? 1 : depth_or_layers;
@@ -404,6 +408,28 @@ void TextureCache::DestroyTextureLater(Texture& texture) {
   texture.views.clear();
   texture.image = VK_NULL_HANDLE;
   texture.memory = VK_NULL_HANDLE;
+}
+
+void TextureCache::EvictPromptTextures() {
+  bool evicted = false;
+  for (auto it = textures_.begin(); it != textures_.end();) {
+    if (it->second.is_prompt) {
+      total_bytes_ -= it->second.bytes;
+      DestroyTextureLater(it->second);
+      it = textures_.erase(it);
+      evicted = true;
+    } else {
+      ++it;
+    }
+  }
+  if (evicted) {
+    for (auto& m : memo_) {
+      m.frame = UINT64_MAX;
+    }
+    static constexpr const char* kStyles[] = {"xbox", "keyboard", "playstation"};
+    REXLOG_INFO("[prompts] hot-swapped button prompt textures -> {}",
+                kStyles[size_t(button_prompts::ActiveStyle())]);
+  }
 }
 
 uint64_t TextureCache::Fingerprint(const xenos::xe_gpu_texture_fetch_t& fetch, TextureDimension dimension) const {
@@ -545,6 +571,67 @@ bool TextureCache::Upload(Texture& texture, const xenos::xe_gpu_texture_fetch_t&
     stats_.upload_bytes += upload_bytes;
     if (format.endian_unit) {
       SwapEndian(gathered, size_t(level_bytes), endian);
+    }
+    // Dynamic button prompt replacement (Keyboard+Mouse / PlayStation / Xbox):
+    // O(1) candidate pre-filter before hashing the 1024-byte untiled mip 0 of 32x32 DXT5 prompts.
+    if (level == 0 && dimension == TextureDimension::k2D && layers == 1) {
+      const bool is_dxt5 =
+          fetch.format == xenos::TextureFormat::k_DXT4_5 ||
+          fetch.format == xenos::TextureFormat::k_DXT4_5_AS_16_16_16_16;
+      if (button_prompts::IsCandidate(width, height, is_dxt5) && level_bytes == 1024) {
+        const PromptButton prompt_btn = button_prompts::Match(button_prompts::HashMip0(gathered, 1024));
+        if (prompt_btn != PromptButton::kNone) {
+          texture.is_prompt = true;
+          texture.prompt_button = prompt_btn;
+          texture.guest_width = width;
+          texture.guest_height = height;
+          if (const PromptTexture* rep = button_prompts::GetReplacement(prompt_btn)) {
+            const uint32_t rep_levels = uint32_t(rep->mips.size());
+            if (texture.format != VK_FORMAT_R8G8B8A8_UNORM || texture.width != rep->width ||
+                texture.height != rep->height || texture.levels != rep_levels) {
+              HostFormat rgba_fmt{};
+              GetHostFormat(xenos::TextureFormat::k_8_8_8_8, rgba_fmt);
+              total_bytes_ -= texture.bytes;
+              DestroyTextureLater(texture);
+              if (!CreateTexture(texture, fetch, rgba_fmt, TextureDimension::k2D, rep->width, rep->height, 1,
+                                 rep_levels)) {
+                return false;
+              }
+              total_bytes_ += texture.bytes;
+              texture.is_prompt = true;
+              texture.prompt_button = prompt_btn;
+              texture.guest_width = width;
+              texture.guest_height = height;
+            }
+            std::vector<VkBufferImageCopy> rep_regions;
+            rep_regions.reserve(rep_levels);
+            VkBuffer rep_buf = VK_NULL_HANDLE;
+            for (uint32_t m = 0; m < rep_levels; ++m) {
+              const uint32_t mw = std::max(rep->width >> m, 1u);
+              const uint32_t mh = std::max(rep->height >> m, 1u);
+              const auto& mip_data = rep->mips[m];
+              FrameRing::Allocation rep_alloc;
+              if (!frames_.Allocate(mip_data.size(), 16, rep_alloc)) {
+                return false;
+              }
+              std::memcpy(rep_alloc.data, mip_data.data(), mip_data.size());
+              VkBufferImageCopy r{};
+              r.bufferOffset = rep_alloc.offset;
+              r.bufferRowLength = mw;
+              r.bufferImageHeight = mh;
+              r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, 1};
+              r.imageExtent = {mw, mh, 1};
+              rep_regions.push_back(r);
+              rep_buf = rep_alloc.buffer;
+            }
+            if (rep_buf && !rep_regions.empty()) {
+              context_.fn().vkCmdCopyBufferToImage(commands, rep_buf, texture.image, VK_IMAGE_LAYOUT_GENERAL,
+                                                   uint32_t(rep_regions.size()), rep_regions.data());
+              return true;
+            }
+          }
+        }
+      }
     }
     if (decode) {
       DecodeBlocks(format.decode, gathered, blocks_x, blocks_y, level_depth * layers, allocation.data);
@@ -751,6 +838,11 @@ VkSampler TextureCache::SamplerFor(const xenos::xe_gpu_texture_fetch_t& fetch, T
 }
 
 TextureBinding TextureCache::Get(const GuestRegisters& registers, uint32_t fetch_index, TextureDimension dimension) {
+  const uint32_t pgen = button_prompts::Generation();
+  if (pgen != prompt_generation_) {
+    prompt_generation_ = pgen;
+    EvictPromptTextures();
+  }
   const xenos::xe_gpu_texture_fetch_t fetch = registers.TextureFetch(fetch_index);
   if (fetch.type != xenos::FetchConstantType::kTexture) {
     return Placeholder(dimension);
@@ -868,8 +960,8 @@ TextureBinding TextureCache::Lookup(const xenos::xe_gpu_texture_fetch_t& fetch, 
   }
   texture.used_frame = frame;
   binding.view = ViewFor(texture, fetch.swizzle, format);
-  binding.inv_width = 1.0f / float(texture.width);
-  binding.inv_height = 1.0f / float(texture.height);
+  binding.inv_width = 1.0f / float(texture.guest_width ? texture.guest_width : texture.width);
+  binding.inv_height = 1.0f / float(texture.guest_height ? texture.guest_height : texture.height);
   return binding.view ? binding : Placeholder(dimension);
 }
 

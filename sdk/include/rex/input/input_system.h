@@ -89,4 +89,9 @@ class InputSystem : public system::IInputSystem {
 /// In tool mode, only the NOP driver is added.
 std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode);
 
+/// Thread-safe active input device tracking for player 1 on-screen button prompts.
+PromptDevice GetActivePromptDevice();
+uint32_t GetPromptDeviceGeneration();
+void NotifyPromptDeviceActivity(PromptDevice device);
+
 }  // namespace rex::input

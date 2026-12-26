@@ -45,6 +45,14 @@ Captured in-game at **1920 × 1080** with native Vulkan 1.1 and uncapped FPS (`F
 | :---: |
 | <img src="docs/screenshots/safehouse-menu.jpg" alt="Safe House Menu at 547.1 FPS" width="640"> |
 
+### Dynamic On-Screen Button Prompts
+
+On-screen controller prompts automatically hot-swap at runtime to match the last-used input device (**Keyboard & Mouse**, **PlayStation DualShock/DualSense**, or **Xbox 360**), reflecting live `keybind_*` remaps and menu-vs-driving context (`nfsmw_iconos_botones` in `F4` → **Input**):
+
+| Keyboard & Mouse (`ESC` / `ENTER`) | PlayStation (`○` / `×`) | Xbox 360 (`B` / `A`) |
+| :---: | :---: | :---: |
+| ![Keyboard and Mouse Prompts](docs/screenshots/prompts-keyboard.jpg) | ![PlayStation Prompts](docs/screenshots/prompts-playstation.jpg) | ![Xbox 360 Prompts](docs/screenshots/prompts-xbox.jpg) |
+
 ---
 
 ## Performance & Benchmarks
@@ -85,7 +93,7 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 | **Shared ReLifted Launcher** | Open Most Wanted from the same library as other ReLifted games, configure display settings, select a save slot and manage artwork. |
 | **Original game launcher (6 languages)** | Configure graphics, keyboard/gamepad/wheel mappings, audio devices, save profiles, cheats, and diagnostics before launching—in English, Spanish, Portuguese, German, Italian, or French. |
 | **Xbox 360 Achievements** | Dedicated **Achievements** tab in the launcher and in-game **`F7`** overlay with official icons, Blacklist `#15`–`#1` progress tracking, Gamerscore, unlock timestamps, and local offline persistence. |
-| **PC Quality-of-Life** | Toggleable **`F2`** context-aware PC controls overlay (auto-switches between menus and driving), **`F3`** FPS/frame-time HUD (also toggleable in the launcher), and automatic pause + audio mute on `Alt+Tab`. |
+| **PC Quality-of-Life** | **Dynamic on-screen button prompts** (`nfsmw_iconos_botones`, auto hot-swap between high-res **Keyboard & Mouse** keycaps reflecting live `keybind_*` remaps + menu/driving context, **PlayStation** DualShock/DualSense icons, and native **Xbox 360** icons), toggleable **`F2`** context-aware PC controls overlay, **`F3`** FPS/frame-time HUD, and automatic pause + audio mute on `Alt+Tab`. |
 | **Safe & Atomic Saves** | Import, export, and restore save profiles with FNV-1a integrity manifests, automatic previous-save backups, and Safe Mode recovery after display/mod startup failures. |
 
 ---
