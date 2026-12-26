@@ -1,16 +1,16 @@
 {
-    "version":  "0.3.1",
+    "version":  "0.3.3",
     "runtime":  "win-x64",
     "launcher":  {
                      "file":  "ReLiftedLauncher.exe",
-                     "sha256":  "3218b09dcb8b3481ce98a1d20509516a59b355db3de8bee0cc9ce8690bc8e7a9"
+                     "sha256":  "836fa4a66bcb1b83d249af7b9f385de1054e5cf5f11e60603cd04f66678b48b2"
                  },
     "setup":  {
-                  "file":  "ReLifted-Launcher-0.3.1-win-x64-Setup.exe",
-                  "sha256":  "7750e34a1e8270262652a99698b259ce5d7e62e0a80d63ecb6fe01f6a14e03c7"
+                  "file":  "ReLifted-Launcher-0.3.3-win-x64-Setup.exe",
+                  "sha256":  "31cabdd0d9661a22956a9e044a48cacfc72ec2364b08b43aa44643223e050196"
               },
     "portable":  {
-                     "file":  "ReLifted-Launcher-0.3.1-win-x64-portable.zip",
-                     "sha256":  "9625d5fa5c3bd249ff011fe89c29b01e6141c101d6c69d9c4147d0ed824a440d"
+                     "file":  "ReLifted-Launcher-0.3.3-win-x64-portable.zip",
+                     "sha256":  "84445ef17bdb2822bb86f02184868468dd638538bc6a3a6cfd4dcab1c4f522f5"
                  }
 }
