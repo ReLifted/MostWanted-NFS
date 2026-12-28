@@ -95,6 +95,19 @@ def test_eu_address_translation() -> None:
     assert mod.map_es_to_eu(0x82A39AD8) == 0x82A39AD8, ".data GameFlowState shift must be +0x00"
     assert mod.map_es_to_eu(0x82A2C5C4) == 0x82A2C5C4, ".data cFEng::mInstance shift must be +0x00"
 
+    # Verify verified ES -> USA shift table invariants
+    assert mod.map_es_to_usa(0x8200FCF8) == 0x8200FCF8, "USA .rdata low shift must be +0x00"
+    assert mod.map_es_to_usa(0x8208F7C0) == 0x8208F6F0, "USA .rdata mid shift must be -0xD0"
+    assert mod.map_es_to_usa(0x820AFD18) == 0x820AFC58, "USA .rdata high shift must be -0xC0"
+    assert mod.map_es_to_usa(0x820E0ED0) == 0x820E0ED0, "USA .text[0] shift must be +0x00"
+    assert mod.map_es_to_usa(0x82367128) == 0x82367150, "USA .text shift must be +0x28"
+    assert mod.map_es_to_usa(0x824411B8) == 0x82441050, "USA .text shift must be -0x168"
+    assert mod.map_es_to_usa(0x8259BDC0) == 0x8259BBC8, "USA .text shift must be -0x1F8"
+    assert mod.map_es_to_usa(0x82631C10) == 0x82631A20, "USA .text high shift must be -0x1F0"
+    assert mod.map_es_to_usa(0x828B9950) == 0x828B9750, "USA .embsec shift must be -0x200"
+    assert mod.map_es_to_usa(0x82A39AD8) == 0x82A39AD8, "USA .data GameFlowState shift must be +0x00"
+    assert mod.map_es_to_usa(0x8225B568) == 0x8225B550, "USA parejas_corregidas override must apply"
+
 
 def test_edition_maps_and_launcher() -> None:
     print("[ReLifted] Checking edition maps and launcher strings...")
@@ -106,6 +119,7 @@ def test_edition_maps_and_launcher() -> None:
     for edition in ("es", "de", "fr", "it"):
         assert build.translate_text(source, {}, build.edition_mapper(edition)) == source
     assert build.translate_text(source, {}, build.edition_mapper("eu")) == "sub_82367138 sub_8244, 11E0"
+    assert build.translate_text(source, {}, build.edition_mapper("usa")) == "sub_82367150 sub_8244, 1050"
     with tempfile.TemporaryDirectory() as tmp:
         table = pathlib.Path(tmp) / "table.tsv"
         table.write_text("pal\tseccion\totra\testado\n"

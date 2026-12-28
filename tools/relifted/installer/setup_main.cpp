@@ -411,7 +411,7 @@ void RegisterUninstaller(const std::wstring& installDir, uint64_t totalBytes) {
   setStr(L"DisplayIcon", starterExe + L",0");
   setStr(L"UninstallString", L"\"" + uninstallExe + L"\"");
   setStr(L"QuietUninstallString", L"\"" + uninstallExe + L"\" --silent");
-  setStr(L"URLInfoAbout", L"https://github.com/ReLifted/MostWanted-recomp");
+  setStr(L"URLInfoAbout", L"https://github.com/ReLifted/MostWanted-NFS");
   setDword(L"EstimatedSize", static_cast<DWORD>(totalBytes / 1024ULL));
   setDword(L"NoModify", 1);
   setDword(L"NoRepair", 1);

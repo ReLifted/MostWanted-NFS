@@ -57,7 +57,7 @@ Create a private `config.local.json` file outside the repository (for example `D
 ```json
 {
   "schema_version": 1,
-  "project_root": "D:\\ReLifted\\MostWanted-recomp",
+  "project_root": "D:\\ReLifted\\MostWanted-NFS",
   "local_root": "D:\\ReLifted\\MostWanted-local",
   "iso_path": "<path to your Xbox 360 PAL Europe ISO>",
   "edition": "eu",

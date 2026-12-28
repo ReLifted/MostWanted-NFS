@@ -59,7 +59,7 @@ def ensure_libmspack(sdk_dir: pathlib.Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Assemble merged SDK tree in private workspace.")
-    parser.add_argument("--repo", required=True, help="Path to MostWanted-recomp repository")
+    parser.add_argument("--repo", required=True, help="Path to MostWanted-NFS repository")
     parser.add_argument("--thirdparty-cache", required=True, help="Path to cached rexglue-sdk-v0.10.0 root")
     parser.add_argument("--dest", required=True, help="Destination private merged SDK directory")
     parser.add_argument("--clean", action="store_true", help="Rebuild destination from scratch")

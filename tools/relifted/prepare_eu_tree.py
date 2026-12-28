@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build an edition-specific source tree outside Git for the Windows Vulkan port.
 
-EU uses the verified piecewise shifts below. ES, FR, DE and IT share the ES
-address layout. USA requires the matching private address table, including
-the verified data references for the supplied copy.
+EU and USA use the verified piecewise shift tables below (confirmed against
+their respective default.xex images). ES, FR, DE and IT share the ES address
+layout. USA also accepts an optional --address-table override.
 """
 
 from __future__ import annotations
@@ -72,6 +72,89 @@ def map_es_to_eu(va: int) -> int:
     return va
 
 
+_USA_PAREJAS_CACHE: dict[int, int] | None = None
+
+
+def _usa_parejas() -> dict[int, int]:
+    global _USA_PAREJAS_CACHE
+    if _USA_PAREJAS_CACHE is None:
+        fixes = pathlib.Path(__file__).parents[1] / "editions" / "usa" / "parejas_corregidas.json"
+        corrections = json.loads(fixes.read_text(encoding="utf-8"))
+        out: dict[int, int] = {}
+        for group in ("parejas", "huecos"):
+            out.update({int(k, 16): int(v, 16) for k, v in corrections.get(group, {}).items()})
+        _USA_PAREJAS_CACHE = out
+    return _USA_PAREJAS_CACHE
+
+
+# Verified piecewise ES -> USA virtual address map (confirmed against USA default.xex):
+#   .rdata:    [0x82000600, 0x82080000) -> +0x00
+#              [0x82080000, 0x820A0000) -> -0xD0
+#              [0x820A0000, 0x820B2000) -> -0xC0
+#   .text:     piecewise shifts below + tools/editions/usa/parejas_corregidas.json
+#   .no_bbt / .embsec_*: [0x828AB400, 0x828D0000) -> -0x200
+#   .data:     [0x828D0000, 0x82CD0000) -> +0x00
+def map_es_to_usa(va: int) -> int:
+    if va in NON_ADDRESS_SENTINELS:
+        return va
+    parejas = _usa_parejas()
+    if va in parejas:
+        return parejas[va]
+    # .rdata
+    if 0x82000600 <= va < 0x82080000:
+        return va
+    if 0x82080000 <= va < 0x820A0000:
+        return va - 0xD0
+    if 0x820A0000 <= va < 0x820B2000:
+        return va - 0xC0
+    # .text
+    if 0x820E0000 <= va < 0x82250000:
+        return va
+    if 0x82250000 <= va < 0x822594A0:
+        return va + 0x10
+    if 0x822594A0 <= va < 0x82259520:
+        return va + 0x14
+    if 0x82259520 <= va < 0x8225B560:
+        return va + 0x18
+    if 0x8225B560 <= va < 0x822B8000:
+        return va - 0x18
+    if 0x822B8000 <= va < 0x822B8200:
+        return va - 0xA4
+    if 0x822B8200 <= va < 0x822B86A0:
+        return va - 0x28
+    if 0x822B86A0 <= va < 0x822E5820:
+        return va - 0x8
+    if 0x822E5820 <= va < 0x823AF000:
+        return va + 0x28
+    if 0x823AF000 <= va < 0x823B5760:
+        return va - 0x160
+    if 0x823B5760 <= va < 0x823B5A20:
+        return va - 0x178
+    if 0x823B5A20 <= va < 0x824D9D40:
+        return va - 0x168
+    if 0x824D9D40 <= va < 0x824DC000:
+        return va - 0x170
+    if 0x824DC000 <= va < 0x824DCC50:
+        return va - 0x1BC
+    if 0x824DCC50 <= va < 0x8253C860:
+        return va - 0x1B8
+    if 0x8253C860 <= va < 0x82540000:
+        return va - 0x1D0
+    if 0x82540000 <= va < 0x8254D480:
+        return va - 0x1B0
+    if 0x8254D480 <= va < 0x8254D9E0:
+        return va - 0x1C8
+    if 0x8254D9E0 <= va < 0x82631000:
+        return va - 0x1F8
+    if 0x82631000 <= va < 0x828AB400:
+        return va - 0x1F0
+    # .no_bbt + .embsec_*
+    if 0x828AB400 <= va < 0x828D0000:
+        return va - 0x200
+    # .data + rest
+    return va
+
+
 def section_name(va: int) -> str:
     if va < 0x820E0000:
         return ".rdata"
@@ -124,8 +207,10 @@ def edition_mapper(edition: str, table: pathlib.Path | None = None):
         return map_es_to_eu
     if edition in {"es", "de", "fr", "it"}:
         return lambda address: address
+    if edition == "usa" and not table:
+        return map_es_to_usa
     if edition != "usa" or not table:
-        raise ValueError("USA requires --address-table from tools/editions/match_editions.py")
+        raise ValueError(f"Unsupported edition '{edition}'")
     verified = {}
     for line in table.read_text(encoding="utf-8-sig").splitlines()[1:]:
         if not line.strip():
@@ -133,10 +218,7 @@ def edition_mapper(edition: str, table: pathlib.Path | None = None):
         old, _, new, status = line.split("\t")
         if new != "-" and status.startswith(("exacta", "misma direccion", "constante", "referencias")):
             verified[int(old, 16)] = int(new, 16)
-    fixes = pathlib.Path(__file__).parents[1] / "editions" / "usa" / "parejas_corregidas.json"
-    corrections = json.loads(fixes.read_text(encoding="utf-8"))
-    for group in ("parejas", "huecos"):
-        verified.update({int(k, 16): int(v, 16) for k, v in corrections.get(group, {}).items()})
+    verified.update(_usa_parejas())
 
     def lookup(address: int) -> int:
         if address in NON_ADDRESS_SENTINELS:
@@ -271,7 +353,7 @@ def build_eu_huecos(
 
     huecos_path = app_dir / "huecos.toml"
     lines = [
-        "# Auto-generated native EU gap declarations for ReLifted MostWanted-recomp",
+        "# Auto-generated native EU gap declarations for ReLifted MostWanted-NFS",
         "[functions]",
         "",
     ]
@@ -321,7 +403,7 @@ def apply_share_registers(app_dir: pathlib.Path, share_addrs: set[int]) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prepare a private edition tree and run ReXGlue codegen.")
-    parser.add_argument("--repo", required=True, help="Path to MostWanted-recomp repository")
+    parser.add_argument("--repo", required=True, help="Path to MostWanted-NFS repository")
     parser.add_argument("--source", required=True, help="Path to Xbox 360 .iso or extracted folder (read-only)")
     parser.add_argument("--rexglue", required=True, help="Path to compiled rexglue.exe")
     parser.add_argument("--worktree", required=True, help="Private worktree output directory (outside Git)")

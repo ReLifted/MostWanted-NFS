@@ -448,10 +448,6 @@ $edition = [string]$report.xex.edition
 $editionName = [string]$report.xex.edition_name
 Write-Ok "Verified $editionName ($edition) - $($report.nfs_file_count) NFS archives, $($report.movie_count) movies."
 
-if ($edition -eq 'usa' -and -not $AddressTable) {
-    throw 'The USA edition requires a verified private address table (-AddressTable <table.tsv>). PAL Europe (eu) works out of the box.'
-}
-
 Write-Step 'Step 3/5: Preparing private ReXGlue SDK third-party cache'
 
 $tpCache = if ($prevCfg -and $prevCfg.tools -and $prevCfg.tools.thirdparty_cache -and (Test-Path -LiteralPath $prevCfg.tools.thirdparty_cache)) {
