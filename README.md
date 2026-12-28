@@ -29,7 +29,7 @@
 **Most Wanted ReLifted** translates the original Xbox 360 PowerPC executable from your own copy of *Need for Speed: Most Wanted (2005)* into native x64 C++ ahead of time—**not an emulator**. It runs natively on Windows 10 and 11 with a custom Vulkan 1.1 renderer, SDL3 input/audio, FFmpeg WMV3 video decoding, and an integrated multi-language launcher.
 
 > [!IMPORTANT]
-> **Offline gameplay:** Once setup is complete, the game runs locally without an account. Online catalog downloads are optional. This repository contains source code only—supply your own compatible Xbox 360 disc image (`.iso`) or extracted folder containing `default.xex`. Keep game data, generated source, shader libraries, binaries, and saves outside Git.
+> **Offline gameplay:** Once setup is complete, the game runs locally without an account. Online catalog downloads are optional. This repository contains source code only—supply your own compatible Xbox 360 disc image (`.iso`) or extracted folder containing `default.xex`. **Supported editions:** **PAL Europe (`eu`)**, **USA (`usa` / NTSC-U)**, and **Japan (`jpn` / NTSC-J)** (verified out of the box), as well as **PAL Spain (`es`)**, **France (`fr`)**, **Germany (`de`)**, and **Italy (`it`)**.
 
 ---
 
