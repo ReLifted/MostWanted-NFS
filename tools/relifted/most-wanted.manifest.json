@@ -29,5 +29,81 @@
       "path": "data/nfsmw.toml",
       "fallbackPath": "nfsmw.toml"
     }
-  ]
+  ],
+  "presets": [
+    {
+      "id": "xbox360-original",
+      "displayName": "Original Xbox 360",
+      "displayNameEs": "Xbox 360 Original",
+      "badge": "720p · 60 FPS",
+      "description": "Faithful 720p 16:9 presentation with 60 FPS cap and no post-processing AA.",
+      "descriptionEs": "Presentación fiel a 720p 16:9 con tope de 60 FPS y sin antialiasing extra.",
+      "values": {
+        "internal_resolution": "720p",
+        "aspect_ratio": "16:9",
+        "fps_limit": "60",
+        "vsync": "true",
+        "antialiasing": "apagado",
+        "fov": "100",
+        "render_target_path": "rtv"
+      }
+    },
+    {
+      "id": "max-fps",
+      "displayName": "Max FPS",
+      "displayNameEs": "Máx. FPS",
+      "badge": "1080p · Uncapped",
+      "description": "Uncapped frame rate with VSync and AA disabled for minimum latency and highest FPS.",
+      "descriptionEs": "FPS sin límite con VSync y AA desactivados para latencia mínima y máximo rendimiento.",
+      "values": {
+        "internal_resolution": "1080p",
+        "fps_limit": "0",
+        "vsync": "false",
+        "antialiasing": "apagado",
+        "render_target_path": "rtv"
+      }
+    },
+    {
+      "id": "balanced",
+      "displayName": "Balanced (1080p)",
+      "displayNameEs": "Equilibrado (1080p)",
+      "badge": "Recommended",
+      "description": "Crisp 1080p with FXAA, smooth 60 FPS VSync, and fast RTV EDRAM path.",
+      "descriptionEs": "1080p nítido con FXAA, 60 FPS estables con VSync y ruta rápida RTV.",
+      "values": {
+        "internal_resolution": "1080p",
+        "aspect_ratio": "auto",
+        "fps_limit": "60",
+        "vsync": "true",
+        "antialiasing": "fxaa",
+        "fov": "100",
+        "render_target_path": "rtv"
+      }
+    },
+    {
+      "id": "ultra-4k",
+      "displayName": "Ultra 4K",
+      "displayNameEs": "Ultra 4K",
+      "badge": "2160p · 120 FPS",
+      "description": "3x native 4K internal rendering with FXAA, 120 FPS cap, and wider PC FOV.",
+      "descriptionEs": "Renderizado interno 4K (3x) con FXAA, límite de 120 FPS y FOV ampliado para PC.",
+      "values": {
+        "internal_resolution": "2160p",
+        "aspect_ratio": "auto",
+        "fps_limit": "120",
+        "vsync": "true",
+        "antialiasing": "fxaa",
+        "fov": "105",
+        "render_target_path": "rtv"
+      }
+    }
+  ],
+  "mods": {
+    "folder": "data/scripts",
+    "extraFolders": ["data/plugins"],
+    "enableSettingId": "nfsmw_plugins",
+    "extensions": [".asi", ".dll"],
+    "description": "Drop native x64 ReLifted .asi or .dll plugins into data/scripts or data/plugins and enable plugin loading.",
+    "descriptionEs": "Coloca plugins nativos x64 (.asi o .dll) en data/scripts o data/plugins y activa la carga de plugins."
+  }
 }
