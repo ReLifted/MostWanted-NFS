@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build an edition-specific source tree outside Git for the Windows Vulkan port.
 
-EU and USA use the verified piecewise shift tables below (confirmed against
-their respective default.xex images). ES, FR, DE and IT share the ES address
-layout. USA also accepts an optional --address-table override.
+EU, USA, and JPN use the verified piecewise shift tables below (confirmed
+against their respective default.xex images). ES, FR, DE and IT share the ES
+address layout. USA and JPN also accept an optional --address-table override.
 """
 
 from __future__ import annotations
@@ -155,6 +155,131 @@ def map_es_to_usa(va: int) -> int:
     return va
 
 
+_JPN_PAREJAS_CACHE: dict[int, int] | None = None
+
+
+def _jpn_parejas() -> dict[int, int]:
+    global _JPN_PAREJAS_CACHE
+    if _JPN_PAREJAS_CACHE is None:
+        fixes = pathlib.Path(__file__).parents[1] / "editions" / "jpn" / "parejas_corregidas.json"
+        corrections = json.loads(fixes.read_text(encoding="utf-8"))
+        out: dict[int, int] = {}
+        for group in ("parejas", "huecos"):
+            out.update({int(k, 16): int(v, 16) for k, v in corrections.get(group, {}).items()})
+        _JPN_PAREJAS_CACHE = out
+    return _JPN_PAREJAS_CACHE
+
+
+# Verified piecewise ES -> JPN virtual address map (confirmed against Japan default.xex):
+#   .rdata:    piecewise shifts below
+#   .text:     piecewise shifts below + tools/editions/jpn/parejas_corregidas.json
+#   .no_bbt / .embsec_*: [0x828AB400, 0x828D0000) -> -0x200
+#   .data:     grows by +0x5A0 bytes in JPN (piecewise shifts below)
+def map_es_to_jpn(va: int) -> int:
+    if va in NON_ADDRESS_SENTINELS:
+        return va
+    parejas = _jpn_parejas()
+    if va in parejas:
+        return parejas[va]
+    # .rdata
+    if 0x82000600 <= va < 0x82077D00:
+        return va
+    if 0x82077D00 <= va < 0x82078000:
+        return va - 0x1C
+    if 0x82078000 <= va < 0x8207A8C0:
+        return va - 0x18
+    if 0x8207A8C0 <= va < 0x8207B600:
+        return va - 0x20
+    if 0x8207B600 <= va < 0x8207BE20:
+        return va + 0x44
+    if 0x8207BE20 <= va < 0x82080000:
+        return va + 0x48
+    if 0x82080000 <= va < 0x82080180:
+        return va + 0x58
+    if 0x82080180 <= va < 0x82086F00:
+        return va + 0x60
+    if 0x82086F00 <= va < 0x82089AA0:
+        return va - 0x50
+    if 0x82089AA0 <= va < 0x820B2000:
+        return va - 0x70
+    # .text
+    if 0x820E0000 <= va < 0x82233200:
+        return va
+    if 0x82233200 <= va < 0x82237550:
+        return va + 0x8
+    if 0x82237550 <= va < 0x822378F0:
+        return va + 0x28
+    if 0x822378F0 <= va < 0x8224DF00:
+        return va + 0x40
+    if 0x8224DF00 <= va < 0x82250000:
+        return va + 0x70
+    if 0x82250000 <= va < 0x82259500:
+        return va + 0x80
+    if 0x82259500 <= va < 0x82268000:
+        return va + 0x78
+    if 0x82268000 <= va < 0x82268B70:
+        return va - 0x1A4
+    if 0x82268B70 <= va < 0x822AE0C0:
+        return va - 0x1A0
+    if 0x822AE0C0 <= va < 0x822B8000:
+        return va - 0x198
+    if 0x822B8000 <= va < 0x822BCE50:
+        return va - 0x1A8
+    if 0x822BCE50 <= va < 0x822D35C0:
+        return va - 0x1A0
+    if 0x822D35C0 <= va < 0x822E5820:
+        return va - 0x198
+    if 0x822E5820 <= va < 0x8230B0A0:
+        return va - 0x168
+    if 0x8230B0A0 <= va < 0x823AF000:
+        return va - 0x160
+    if 0x823AF000 <= va < 0x823AF1C0:
+        return va - 0x150
+    if 0x823AF1C0 <= va < 0x823B5A20:
+        return va - 0x2F0
+    if 0x823B5A20 <= va < 0x823B7D80:
+        return va - 0x2E0
+    if 0x823B7D80 <= va < 0x8245F000:
+        return va - 0x2E8
+    if 0x8245F000 <= va < 0x824D9D40:
+        return va - 0xB8
+    if 0x824D9D40 <= va < 0x824DC000:
+        return va - 0xC0
+    if 0x824DC000 <= va < 0x8253C860:
+        return va - 0x108
+    if 0x8253C860 <= va < 0x8254BA50:
+        return va - 0x120
+    if 0x8254BA50 <= va < 0x8254D480:
+        return va - 0x118
+    if 0x8254D480 <= va < 0x82572000:
+        return va - 0x160
+    if 0x82572000 <= va < 0x8257E000:
+        return va - 0x148
+    if 0x8257E000 <= va < 0x8262F2E8:
+        return va - 0x130
+    if 0x8262F2E8 <= va < 0x82631000:
+        return va - 0x138
+    if 0x82631000 <= va < 0x828AB400:
+        return va - 0x130
+    # .no_bbt + .embsec_*
+    if 0x828AB400 <= va < 0x828D0000:
+        return va - 0x200
+    # .data
+    if 0x828D0000 <= va < 0x828FD200:
+        return va
+    if 0x828FD200 <= va < 0x8290DEA0:
+        return va + 0x190
+    if 0x8290DEA0 <= va < 0x82918200:
+        return va + 0x1A0
+    if 0x82918200 <= va < 0x82A2CD40:
+        return va + 0x5A0
+    if 0x82A2CD40 <= va < 0x82A2DA40:
+        return va + 0x5A4
+    if 0x82A2DA40 <= va < 0x82C8D000:
+        return va + 0x5A0
+    return va
+
+
 def section_name(va: int) -> str:
     if va < 0x820E0000:
         return ".rdata"
@@ -209,7 +334,9 @@ def edition_mapper(edition: str, table: pathlib.Path | None = None):
         return lambda address: address
     if edition == "usa" and not table:
         return map_es_to_usa
-    if edition != "usa" or not table:
+    if edition == "jpn" and not table:
+        return map_es_to_jpn
+    if edition not in {"usa", "jpn"} or not table:
         raise ValueError(f"Unsupported edition '{edition}'")
     verified = {}
     for line in table.read_text(encoding="utf-8-sig").splitlines()[1:]:
@@ -218,13 +345,13 @@ def edition_mapper(edition: str, table: pathlib.Path | None = None):
         old, _, new, status = line.split("\t")
         if new != "-" and status.startswith(("exacta", "misma direccion", "constante", "referencias")):
             verified[int(old, 16)] = int(new, 16)
-    verified.update(_usa_parejas())
+    verified.update(_usa_parejas() if edition == "usa" else _jpn_parejas())
 
     def lookup(address: int) -> int:
         if address in NON_ADDRESS_SENTINELS:
             return address
         if address not in verified:
-            raise ValueError(f"No verified ES -> USA translation for 0x{address:08X}")
+            raise ValueError(f"No verified ES -> {edition.upper()} translation for 0x{address:08X}")
         return verified[address]
 
     return lookup
@@ -408,7 +535,7 @@ def main() -> int:
     parser.add_argument("--rexglue", required=True, help="Path to compiled rexglue.exe")
     parser.add_argument("--worktree", required=True, help="Private worktree output directory (outside Git)")
     parser.add_argument("--clean", action="store_true", help="Remove existing worktree first")
-    parser.add_argument("--edition", choices=("eu","es","fr","de","it","usa"), default="eu")
+    parser.add_argument("--edition", choices=("eu","es","fr","de","it","usa","jpn"), default="eu")
     parser.add_argument("--address-table", type=pathlib.Path)
     args = parser.parse_args()
 

@@ -12,6 +12,6 @@ function Add-MostWantedLauncher {
     }
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'most-wanted.manifest.json') -Raw | ConvertFrom-Json
     $manifest.packageVersion = $Version
-    $manifest.editionId = if ($Edition -eq 'usa') { 'ntsc-u' } else { "pal-$Edition" }
+    $manifest.editionId = if ($Edition -eq 'usa') { 'ntsc-u' } elseif ($Edition -eq 'jpn') { 'ntsc-j' } else { "pal-$Edition" }
     [IO.File]::WriteAllText((Join-Path $Destination 'relifted.game.json'), ($manifest | ConvertTo-Json -Depth 10))
 }

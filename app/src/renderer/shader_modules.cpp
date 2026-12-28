@@ -41,8 +41,10 @@ namespace nfsmw::renderer {
 namespace {
 
 // XXH3 of the race VisualTreatment container (p_000139): its radial blur gets the SPEC_CONSTANT_SIN_DESENFOQUE
-// switch. The same in every edition.
-constexpr uint64_t kCompositeFingerprint = 0x19C0C358044A29BFull;
+// switch. Japan differs by 3 header bytes (identical microcode).
+constexpr bool IsCompositeFingerprint(uint64_t huella) {
+  return huella == 0x19C0C358044A29BFull || huella == 0xBDA897AD5D6FF1D7ull;
+}
 
 }  // namespace
 
@@ -240,7 +242,7 @@ ShaderModules::Module ShaderModules::Translate(const nativo::EntradaShader& shad
   options.resources = SpirvResourceModel::Vulkan11;
   options.legacyMultiply = true;
   options.sanitizeColorOutputs = true;
-  options.compositionBlurSwitch = shader.shader->huella == kCompositeFingerprint;
+  options.compositionBlurSwitch = IsCompositeFingerprint(shader.shader->huella);
   options.spirvVersion = context_.spirv_version();
   const SpirvRecompileResult result = RecompileToSpirv(container.data(), options);
   if (result.spirv.empty()) {

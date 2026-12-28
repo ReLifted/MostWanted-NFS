@@ -102,16 +102,16 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 
 ### Windows x64 downloads
 
-- [Download the v0.2.0 installer](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.2.0/MostWanted-ReLifted-0.2.0-Setup.exe) to install Most Wanted and register it with the shared ReLifted Launcher.
-- [Download the v0.2.0 portable ZIP](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.2.0/MostWanted-ReLifted-0.2.0-Windows-x64.zip), extract the full archive and open **Most Wanted ReLifted.exe**. The portable launcher requires .NET 10 Desktop Runtime x64.
+- [Download the v0.2.1 installer](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.2.1/MostWanted-ReLifted-0.2.1-Setup.exe) to install Most Wanted and register it with the shared ReLifted Launcher.
+- [Download the v0.2.1 portable ZIP](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.2.1/MostWanted-ReLifted-0.2.1-Windows-x64.zip), extract the full archive and open **Most Wanted ReLifted.exe**. The portable launcher requires .NET 10 Desktop Runtime x64.
 
-In either package, configure your compatible Xbox 360 copy under **Game Settings**. PAL Europe (`eu`) and USA (`usa`) are verified editions. SHA-256 checksums are available on the [v0.2.0 release page](https://github.com/ReLifted/MostWanted-NFS/releases/tag/v0.2.0).
+In either package, configure your compatible Xbox 360 copy under **Game Settings**. PAL Europe (`eu`), USA (`usa`), and Japan (`jpn`) are verified editions. SHA-256 checksums are available on the [v0.2.1 release page](https://github.com/ReLifted/MostWanted-NFS/releases/tag/v0.2.1).
 
 ### Build from source on Windows
 
-1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.2.0 release includes the source, build tools and a SHA-256 checksum.
+1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.2.1 release includes the source, build tools and a SHA-256 checksum.
 2. From the project folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1`. The setup assistant can install missing build tools through `winget`. For manual or offline setup, follow the [Windows build guide](docs/windows-build.md).
-3. Select your compatible Xbox 360 ISO or extracted folder containing `default.xex`. PAL Europe (`eu`) and USA (`usa`) are verified out of the box. The assistant builds the game in a private workspace and offers to launch it.
+3. Select your compatible Xbox 360 ISO or extracted folder containing `default.xex`. PAL Europe (`eu`), USA (`usa`), and Japan (`jpn`) are verified out of the box. The assistant builds the game in a private workspace and offers to launch it.
 4. For later sessions, open **Most Wanted ReLifted.exe** in the private `build/run-pc-eu/` directory (keep the executable next to its `data/` folder).
 
 ### Using the shared ReLifted Launcher
@@ -125,14 +125,14 @@ Open **Most Wanted ReLifted.exe** to manage the game in the shared library. Set 
 After building the game, use Inno Setup 6 (6.3 or later) and the launcher artifacts pinned in `tools/launcher-release.json`. Set `RELIFTED_LAUNCHER_DIR` to that release directory or use a sibling ReLifted Launcher checkout.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_release.ps1 -Version 0.2.0
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_release.ps1 -Version 0.2.1
 ```
 
-`build/release/` contains `MostWanted-ReLifted-0.2.0-Setup.exe`, `MostWanted-ReLifted-0.2.0-Windows-x64.zip` and their SHA-256 files. Pass `-PortableOnly` to skip the installer and the Inno Setup dependency.
+`build/release/` contains `MostWanted-ReLifted-0.2.1-Setup.exe`, `MostWanted-ReLifted-0.2.1-Windows-x64.zip` and their SHA-256 files. Pass `-PortableOnly` to skip the installer and the Inno Setup dependency.
 
 Install for the current Windows user or extract the entire ZIP into a separate directory. Open **Most Wanted ReLifted.exe**. Keep it beside `relifted.game.json` and `data/`. Setup registers the manifest and creates a shortcut to the shared launcher. Uninstalling preserves player data. The ZIP includes a fallback under `data/` for computers without a shared installation and requires .NET 10 Desktop Runtime x64.
 
-Use `-Edition eu` (default), `es`, `fr`, `it`, `de` or `usa` with the corresponding runtime. Supply `-RuntimeDir` for a build outside the usual runtime folder. Keep each edition in a separate output directory. The native starter build uses the same LLVM and Visual Studio tools as before.
+Use `-Edition eu` (default), `es`, `fr`, `it`, `de`, `usa`, or `jpn` with the corresponding runtime. Supply `-RuntimeDir` for a build outside the usual runtime folder. Keep each edition in a separate output directory. The native starter build uses the same LLVM and Visual Studio tools as before.
 
 ---
 
@@ -161,9 +161,10 @@ The shared **ReLifted Launcher** manages display/graphics settings, game copy se
 | --- | --- | --- | --- |
 | **PAL Europe** | `-Edition eu` | `nfsmw_eu.dll` | Tested locally |
 | **USA (NTSC-U)** | `-Edition usa` | `nfsmw_usa.dll` | Tested locally (built-in address map) |
+| **Japan (NTSC-J)** | `-Edition jpn` | `nfsmw_jpn.dll` | Tested locally (built-in address map) |
 | **PAL Spain, France, Germany, Italy** | `-Edition es`, `fr`, `de`, or `it` | `nfsmw_es.dll` | Shared PAL layout, pending disc tests |
 
-Use `-Source <path>` to override the configured ISO or folder. Each edition uses a separate build directory. Both `eu` and `usa` translate addresses automatically out of the box (an optional `-AddressTable <table.tsv>` override is still supported for `usa` and custom tables under [tools/editions/](tools/editions/)).
+Use `-Source <path>` to override the configured ISO or folder. Each edition uses a separate build directory. `eu`, `usa`, and `jpn` translate addresses automatically out of the box (an optional `-AddressTable <table.tsv>` override is still supported for `usa`/`jpn` and custom tables under [tools/editions/](tools/editions/)).
 
 - **4K Rendering:** Uses a 1920 × 1080 guest allocation and renders at 2× width and height in Vulkan. High MSAA settings significantly increase VRAM usage.
 - **Ultrawide (21:9 / 32:9):** Aspect ratio is independent of internal resolution. Menus remain 16:9 while driving expands the camera to fill ultrawide monitors with centered HUD instruments.

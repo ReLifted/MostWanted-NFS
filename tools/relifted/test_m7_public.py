@@ -108,6 +108,22 @@ def test_eu_address_translation() -> None:
     assert mod.map_es_to_usa(0x82A39AD8) == 0x82A39AD8, "USA .data GameFlowState shift must be +0x00"
     assert mod.map_es_to_usa(0x8225B568) == 0x8225B550, "USA parejas_corregidas override must apply"
 
+    # Verify verified ES -> JPN shift table invariants
+    assert mod.map_es_to_jpn(0x8200FCF8) == 0x8200FCF8, "JPN .rdata low shift must be +0x00"
+    assert mod.map_es_to_jpn(0x8208F7C0) == 0x8208F750, "JPN .rdata high shift must be -0x70"
+    assert mod.map_es_to_jpn(0x820E0ED0) == 0x820E0ED0, "JPN .text[0] shift must be +0x00"
+    assert mod.map_es_to_jpn(0x82367128) == 0x82366FC8, "JPN .text shift must be -0x160"
+    assert mod.map_es_to_jpn(0x824411B8) == 0x82440ED0, "JPN .text shift must be -0x2E8"
+    assert mod.map_es_to_jpn(0x8245FD70) == 0x8245FCB8, "JPN .text language func shift must be -0xB8"
+    assert mod.map_es_to_jpn(0x8259BDC0) == 0x8259BC90, "JPN .text shift must be -0x130"
+    assert mod.map_es_to_jpn(0x82631C10) == 0x82631AE0, "JPN .text high shift must be -0x130"
+    assert mod.map_es_to_jpn(0x828B9950) == 0x828B9750, "JPN .embsec shift must be -0x200"
+    assert mod.map_es_to_jpn(0x82909650) == 0x829097E0, "JPN .data low-mid shift must be +0x190"
+    assert mod.map_es_to_jpn(0x82A2C5C4) == 0x82A2CB64, "JPN .data cFEng::mInstance shift must be +0x5A0"
+    assert mod.map_es_to_jpn(0x82A2CF60) == 0x82A2D504, "JPN .data mid shift must be +0x5A4"
+    assert mod.map_es_to_jpn(0x82A39AD8) == 0x82A3A078, "JPN .data GameFlowState shift must be +0x5A0"
+    assert mod.map_es_to_jpn(0x82268B70) == 0x822689D0, "JPN parejas_corregidas override must apply"
+
 
 def test_edition_maps_and_launcher() -> None:
     print("[ReLifted] Checking edition maps and launcher strings...")
@@ -120,6 +136,7 @@ def test_edition_maps_and_launcher() -> None:
         assert build.translate_text(source, {}, build.edition_mapper(edition)) == source
     assert build.translate_text(source, {}, build.edition_mapper("eu")) == "sub_82367138 sub_8244, 11E0"
     assert build.translate_text(source, {}, build.edition_mapper("usa")) == "sub_82367150 sub_8244, 1050"
+    assert build.translate_text(source, {}, build.edition_mapper("jpn")) == "sub_82366FC8 sub_8244, 0ED0"
     with tempfile.TemporaryDirectory() as tmp:
         table = pathlib.Path(tmp) / "table.tsv"
         table.write_text("pal\tseccion\totra\testado\n"

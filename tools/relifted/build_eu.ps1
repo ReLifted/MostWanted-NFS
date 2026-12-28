@@ -4,7 +4,7 @@
 #>
 param(
     [string]$ConfigPath = 'D:\ReLifted\MostWanted-local\config.local.json',
-    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu',
+    [ValidateSet('eu','es','fr','it','de','usa','jpn')][string]$Edition = 'eu',
     [string]$Source,
     [string]$AddressTable,
     [string]$WorktreeName,

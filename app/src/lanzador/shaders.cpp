@@ -317,9 +317,12 @@ std::vector<Origen> FicherosConShaders(const fs::path& juego) {
 
 // ---- 3. Translation ------------------------------------------------------------
 
-// The race VisualTreatment container: its name changes between editions, its content does not. Its radial blur
-// blend gets the SPEC_CONSTANT_SIN_DESENFOQUE switch (SpirvRecompilerOptions::compositionBlurSwitch).
-constexpr const char* kComposicionSha256 = "e80cca037bd4becd8a192daa4583e3a3a9281e06436015746583f30701a296f9";
+// The race VisualTreatment container: its name changes between editions, and the Japan container differs by 3 header
+// bytes (identical microcode). Its radial blur blend gets the SPEC_CONSTANT_SIN_DESENFOQUE switch.
+constexpr const char* kComposicionSha256[] = {
+    "e80cca037bd4becd8a192daa4583e3a3a9281e06436015746583f30701a296f9",  // PAL / USA
+    "9fff34a4ef2514a3d3e512f5f2342061090274af965bc0215e708e2e5736fc8f",  // Japan
+};
 constexpr uint32_t kMarcaSombra = 0x5E3B1A84;
 
 bool TieneMarcaSombra(const std::vector<uint32_t>& w) {
@@ -418,8 +421,11 @@ std::string Generar(const fs::path& juego, const fs::path& salida, const Progres
   REXLOG_INFO("[shaders] {} contenedores encontrados", contenedores.size());
 
   std::string composicion;
-  for (const auto& c : contenedores)
-    if (Sha256(c.datos.data(), c.datos.size()) == kComposicionSha256) composicion = c.nombre;
+  for (const auto& c : contenedores) {
+    const std::string h = Sha256(c.datos.data(), c.datos.size());
+    for (const char* esperado : kComposicionSha256)
+      if (h == esperado) composicion = c.nombre;
+  }
   if (composicion.empty()) return "The composite shader is missing. Check the game edition.";
 
   // 3. Microcode -> SPIR-V, directly (spirv_recompiler.h): no HLSL and no DXC. The shadow map samples become

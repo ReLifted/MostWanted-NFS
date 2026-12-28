@@ -1,9 +1,9 @@
 # Shared Windows packaging entry point. Keep title-specific inputs in stage_game.ps1.
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.2.0',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.2.1',
     [string]$OutputDir,
     [string]$RuntimeDir,
-    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu',
+    [ValidateSet('eu','es','fr','it','de','usa','jpn')][string]$Edition = 'eu',
     [switch]$PortableOnly
 )
 $ErrorActionPreference = 'Stop'

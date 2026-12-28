@@ -63,7 +63,9 @@ constexpr uint32_t kPixelConstantBytes = 224 * 16;
 // vignette leave the picture unfiltered; the glow (c4) and the fades (c10) stay the same. suave: halfway between the
 // game's values and the neutral ones (the curve is linear in its coefficients). The registers are those of the
 // microcode, the same in every edition.
-constexpr uint64_t kCompositeFingerprint = 0x19C0C358044A29BFull;
+constexpr bool IsCompositeFingerprint(uint64_t huella) {
+  return huella == 0x19C0C358044A29BFull || huella == 0xBDA897AD5D6FF1D7ull;
+}
 constexpr uint32_t kTreatmentBytes = 11 * 16;  // c0 to c10
 void ApplyVisualTreatment(float* c, int mode) {
   static constexpr float kNeutral[4][4] = {{0, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};
@@ -782,7 +784,7 @@ bool Draws::UploadConstants(const nativo::PeticionDibujo& request, const GuestRe
   // The final composite with the color filter changed: its own copy of the constants, and the next draw uploads the
   // game's again.
   const int treatment = ajustes::TratamientoVisual();
-  if (treatment != 0 && request.ps && request.ps->shader && request.ps->shader->huella == kCompositeFingerprint &&
+  if (treatment != 0 && request.ps && request.ps->shader && IsCompositeFingerprint(request.ps->shader->huella) &&
       ps_bytes >= kTreatmentBytes) {
     FrameRing::Allocation allocation;
     if (!frames_.Allocate(kPixelConstantBytes, alignment, allocation)) {

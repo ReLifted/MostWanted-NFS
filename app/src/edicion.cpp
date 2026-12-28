@@ -37,6 +37,7 @@ constexpr Conocida kConocidas[] = {
     {"it", "acb09332bcafc15e8e21dc15062f1963804a3176fa4db48fea7f6c8afbdff066", "PAL (Italian)"},
     {"usa", "aebdf3c14d1e4e4ed2c130d94bc1a0e97bd6d5bf39bdfdef33c3909c9cc4ba4c", "USA"},
     {"eu", "e2ea2ff11bf84cb30430d824d7bfe699a3acf3e7400d21b9a7c938e3d7a10474", "PAL (Europe)"},
+    {"jpn", "23af89d49a713ff948af7b9bc06557b06e94e8629adc40a29513ab6f5cafb33d", "Japan"},
 };
 
 }  // namespace
