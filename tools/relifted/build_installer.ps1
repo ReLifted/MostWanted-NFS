@@ -13,7 +13,7 @@ param(
     [string]$OutputDir = '',
     [string]$ConfigPath = 'D:\ReLifted\MostWanted-local\config.local.json',
     [string]$Version = '0.1.0',
-    [ValidateSet('eu','es','fr','it','de','usa')][string]$Edition = 'eu',
+    [ValidateSet('eu','es','fr','it','de','usa','jpn')][string]$Edition = 'eu',
     [switch]$StageOnly
 )
 
@@ -158,6 +158,24 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to compile standalone starter (exit $LA
 
 foreach ($rel in @('data\nfsmw.exe', "data\nfsmw_${family}.dll", 'data\rexruntime.dll', 'data\rexgpu-xenos.dll')) {
     Copy-Item -LiteralPath (Join-Path $RuntimeDir $rel) -Destination $stageData -Force
+}
+# Bundle any additional built edition modules (e.g. nfsmw_eu.dll, nfsmw_usa.dll, nfsmw_jpn.dll)
+# so a single Windows package automatically supports all verified editions out of the box.
+foreach ($extraDll in (Get-ChildItem -LiteralPath (Join-Path $RuntimeDir 'data') -Filter 'nfsmw_*.dll' -File -ErrorAction SilentlyContinue)) {
+    $dstDll = Join-Path $stageData $extraDll.Name
+    if (-not (Test-Path -LiteralPath $dstDll)) {
+        Copy-Item -LiteralPath $extraDll.FullName -Destination $dstDll -Force
+    }
+}
+if ($cfg -and $cfg.local_root) {
+    foreach ($ed in @('eu', 'usa', 'jpn')) {
+        $candDll = Join-Path $cfg.local_root "build\run-pc-$ed\data\nfsmw_$ed.dll"
+        $dstDll  = Join-Path $stageData "nfsmw_$ed.dll"
+        if ((Test-Path -LiteralPath $candDll) -and -not (Test-Path -LiteralPath $dstDll)) {
+            Copy-Item -LiteralPath $candDll -Destination $dstDll -Force
+            Write-Host "   [+] Bundled additional edition module: nfsmw_$ed.dll" -ForegroundColor Cyan
+        }
+    }
 }
 foreach ($dll in (Get-ChildItem -LiteralPath $crtDllDir -Filter '*.dll' -File)) {
     Copy-Item -LiteralPath $dll.FullName -Destination $stageData -Force

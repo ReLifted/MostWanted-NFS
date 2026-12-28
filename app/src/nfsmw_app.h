@@ -126,6 +126,29 @@ class NfsmwApp : public rex::ReXApp {
       const auto carpeta = nfsmw::lanzador::CarpetaGuardada(defaults.game_data_root);
       if (!carpeta.empty()) paths.game_data_root = carpeta;
     }
+    if (!paths.game_data_root.empty()) {
+      const std::string detectada = nfsmw::edicion::Detectar(paths.game_data_root);
+      if (!detectada.empty()) {
+        rex::cvar::SetFlagByName("nfsmw_edicion_copia", detectada);
+        const std::string familia = nfsmw::edicion::Familia(detectada);
+        if (familia != nfsmw::edicion::Propia()) {
+          const auto modulo = nfsmw::edicion::Modulo(familia);
+          std::error_code ec;
+          if (std::filesystem::is_regular_file(modulo, ec) &&
+              rex::cvar::GetFlagByName("nfsmw_modulo") != familia) {
+            REXLOG_INFO("[edicion] copia detectada: {} ({}); relanzando con modulo {}",
+                        detectada, nfsmw::edicion::Nombre(detectada), familia);
+            rex::cvar::SaveConfig(defaults.config_path);
+            if (!nfsmw::edicion::RelanzarConModulo(familia, detectada)) {
+              REXLOG_ERROR("[edicion] no se pudo relanzar nfsmw.exe para el modulo {}", familia);
+            }
+          } else {
+            REXLOG_ERROR("[edicion] la copia es {} ({}) pero falta el modulo {}",
+                         detectada, nfsmw::edicion::Nombre(detectada), rex::path_to_utf8(modulo));
+          }
+        }
+      }
+    }
     if (!paths.game_data_root.empty() && nfsmw::shaders::PuedeGenerar()) {
       const auto bib = nfsmw::edicion::BibliotecaPropia();
       if (!nfsmw::shaders::BibliotecaActual(bib)) {

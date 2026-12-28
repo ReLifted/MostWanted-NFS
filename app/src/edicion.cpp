@@ -10,6 +10,17 @@
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <vector>
+#endif
+
 #ifndef NFSMW_EDICION
 #define NFSMW_EDICION "es"
 #endif
@@ -82,6 +93,34 @@ std::filesystem::path BibliotecaPropia() {
 std::filesystem::path Biblioteca(const std::string& edicion) {
   return rex::filesystem::GetExecutableFolder() /
          (edicion == "es" ? std::string("nfsmw_shaders.nfsp") : "nfsmw_shaders_" + edicion + ".nfsp");
+}
+
+bool RelanzarConModulo(const std::string& familia, const std::string& edicion_copia) {
+#if defined(_WIN32)
+  std::wstring cmd = GetCommandLineW();
+  cmd += L" --nfsmw_modulo=";
+  cmd.append(familia.begin(), familia.end());
+  cmd += L" --nfsmw_edicion_copia=";
+  cmd.append(edicion_copia.begin(), edicion_copia.end());
+  std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+  buf.push_back(L'\0');
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    return false;
+  }
+  CloseHandle(pi.hThread);
+  WaitForSingleObject(pi.hProcess, INFINITE);
+  DWORD exit_code = 0;
+  GetExitCodeProcess(pi.hProcess, &exit_code);
+  CloseHandle(pi.hProcess);
+  ExitProcess(exit_code);
+#else
+  (void)familia;
+  (void)edicion_copia;
+  return false;
+#endif
 }
 
 }  // namespace nfsmw::edicion

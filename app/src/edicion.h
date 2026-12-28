@@ -36,4 +36,8 @@ std::filesystem::path Biblioteca(const std::string& edicion);
 // this executable's.
 std::filesystem::path BibliotecaPropia();
 
+// Relaunches the host executable with --nfsmw_modulo=<familia> and --nfsmw_edicion_copia=<edicion_copia>,
+// waits for it to exit, and terminates this process with the child's exit code. Returns false if relaunch fails.
+bool RelanzarConModulo(const std::string& familia, const std::string& edicion_copia);
+
 }  // namespace nfsmw::edicion
