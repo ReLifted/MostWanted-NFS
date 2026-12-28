@@ -102,14 +102,14 @@ Measured on **Windows 10 x64**, **AMD Ryzen 7 5800X (8 cores)**, **NVIDIA GeForc
 
 ### Windows x64 downloads
 
-- [Download the v0.1.2 installer](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.1.2/MostWanted-ReLifted-0.1.2-Setup.exe) to install Most Wanted and register it with the shared ReLifted Launcher.
-- [Download the v0.1.2 portable ZIP](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.1.2/MostWanted-ReLifted-0.1.2-Windows-x64.zip), extract the full archive and open **Most Wanted ReLifted.exe**. The portable launcher requires .NET 10 Desktop Runtime x64.
+- [Download the v0.2.0 installer](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.2.0/MostWanted-ReLifted-0.2.0-Setup.exe) to install Most Wanted and register it with the shared ReLifted Launcher.
+- [Download the v0.2.0 portable ZIP](https://github.com/ReLifted/MostWanted-NFS/releases/download/v0.2.0/MostWanted-ReLifted-0.2.0-Windows-x64.zip), extract the full archive and open **Most Wanted ReLifted.exe**. The portable launcher requires .NET 10 Desktop Runtime x64.
 
-In either package, configure your compatible Xbox 360 copy under **Game Settings**. PAL Europe (`eu`) and USA (`usa`) are verified editions. SHA-256 checksums are available on the [v0.1.2 release page](https://github.com/ReLifted/MostWanted-NFS/releases/tag/v0.1.2).
+In either package, configure your compatible Xbox 360 copy under **Game Settings**. PAL Europe (`eu`) and USA (`usa`) are verified editions. SHA-256 checksums are available on the [v0.2.0 release page](https://github.com/ReLifted/MostWanted-NFS/releases/tag/v0.2.0).
 
 ### Build from source on Windows
 
-1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.1.2 release includes the source, build tools and a SHA-256 checksum.
+1. Download `MostWanted-ReLifted-Source-*.zip` from [Releases](https://github.com/ReLifted/MostWanted-NFS/releases/latest) and extract it, or clone this repository. The v0.2.0 release includes the source, build tools and a SHA-256 checksum.
 2. From the project folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/relifted/setup_and_build.ps1`. The setup assistant can install missing build tools through `winget`. For manual or offline setup, follow the [Windows build guide](docs/windows-build.md).
 3. Select your compatible Xbox 360 ISO or extracted folder containing `default.xex`. PAL Europe (`eu`) and USA (`usa`) are verified out of the box. The assistant builds the game in a private workspace and offers to launch it.
 4. For later sessions, open **Most Wanted ReLifted.exe** in the private `build/run-pc-eu/` directory (keep the executable next to its `data/` folder).
